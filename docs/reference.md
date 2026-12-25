@@ -20,12 +20,15 @@ This reference covers the `discord` Blood package, including its API and current
 
 ## Installation
 
-The package requires **Blood 0.0.22**. Inside this workspace:
+The package requires **Blood 0.0.23**. Inside this workspace:
 
 ```bash
+blood pkg fetch
 blood check discord
 blood test discord
 ```
+
+When upgrading an existing checkout from Blood 0.0.22, use the updated `package.lock` and fetch its dependencies before checking the package.
 
 To use a local copy in another project, place the `discord/` package directory beside your bot package and add both as workspace members. For example, with directories named `discord/` and `my_bot/`, use this root `workspace.blood`:
 
@@ -135,7 +138,7 @@ let embed: discord.builder.EmbedBuilder = discord.builder.EmbedBuilder.new()
     .title("Deployed")
     .description("Blood bot is online")
     .color(0xD92121u64)
-    .field("Build", "0.1.0", true)
+    .field("Build", "0.1.1", true)
     .footer("discordblood")
 
 let message: discord.builder.MessageBuilder = discord.builder.MessageBuilder.new()
@@ -260,7 +263,7 @@ The package exposes every REST operation in the checked-in OpenAPI snapshot and 
 - Path parameters are interpolated without percent-encoding. Discord IDs and hashes are safe; do not pass hostile strings as path parameters.
 - The snapshot is Discord's public preview spec from 2026-12-22, commit `860a27...`. Follow Discord's documentation when it disagrees with the spec. The spec types `answer_id` as `str`, and some names are spec-specific.
 - Bot tokens are ordinary strings owned by `ClientConfig` and `RestClient`; they are not zeroized. Do not log or serialize configs. Blood's TLS and crypto packages are unaudited, and `verify_signature` does not check timestamp freshness or prevent replay attacks.
-- Tests run offline. Public `GET /gateway`, gateway HELLO/IDENTIFY with a bogus token closing 4004, and `discord.Host` REST were checked manually during development; they are not part of the default test run.
+- Tests run offline. Public `GET /gateway`, gateway HELLO/IDENTIFY with a bogus token closing 4004, and `discord.Host` REST were checked manually with Blood 0.0.23; they are not part of the default test run.
 
 ## Repository layout
 
@@ -272,7 +275,7 @@ The package exposes every REST operation in the checked-in OpenAPI snapshot and 
 | `tools/gen_routes.py` | Deterministic route generator (`--check` supported) |
 | `examples/echo_bot/` | Gateway echo bot example |
 | `docs/assets/discord-blood-logo.png` | README logo, generated with Gemini Nano Banana 3 |
-| `AGENTS.md` | Contributor notes and Blood 0.0.22 pitfalls |
+| `AGENTS.md` | Contributor notes and Blood 0.0.23 pitfalls |
 
 ## Development
 
@@ -283,7 +286,7 @@ python tools/gen_routes.py --check
 blood build echo_bot.main -o echo_bot.exe
 ```
 
-`blood lint discord` reports advice for generated wrappers with transposable string parameters and a few test-only warnings. Production files outside generated routes are warning-free. The offline suite has 100 passing tests on Blood 0.0.22.
+`blood lint discord` reports advice for generated wrappers with transposable string parameters and a few test-only warnings. Production files outside generated routes are warning-free. The offline suite has 100 passing tests on Blood 0.0.23.
 
 ## OpenAPI snapshot
 

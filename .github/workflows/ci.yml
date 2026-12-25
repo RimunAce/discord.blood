@@ -16,13 +16,13 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.12'
-      - name: Install Blood 0.0.22
+      - name: Install Blood 0.0.23
         shell: pwsh
         run: |
           $archive = Join-Path $env:RUNNER_TEMP 'blood.zip'
           $tool = Join-Path $env:RUNNER_TEMP 'blood'
-          Invoke-WebRequest 'https://github.com/anomalyco/blood/releases/download/v0.0.22/blood-0.0.22-windows-x86_64.zip' -OutFile $archive
-          $expected = '52292dd17861f8f33edab7b8f395e52487d184c5da01c6e2392d2cb2132cfbff'
+          Invoke-WebRequest 'https://github.com/anomalyco/blood/releases/download/v0.0.23/blood-0.0.23-windows-x86_64.zip' -OutFile $archive
+          $expected = '5db3eb5c56217271f373b0000e5e6f8943a2eb22bf043af9d9da8aa95a2869dc'
           if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne $expected) { throw 'Blood archive checksum mismatch' }
           New-Item -ItemType Directory -Path $tool | Out-Null
           tar.exe -xf $archive -C $tool

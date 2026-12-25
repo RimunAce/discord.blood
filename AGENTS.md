@@ -1,10 +1,10 @@
 # discordblood project notes
 
-Blood package (`discord`) implementing Discord API v10 bindings and bot runtime for Blood 0.0.22.
+Blood package (`discord`) implementing Discord API v10 bindings and bot runtime for Blood 0.0.23.
 
 ## Commands
 
-Use the Blood 0.0.22 toolchain from the workspace root:
+Use the Blood 0.0.23 toolchain from the workspace root:
 
 ```powershell
 blood check discord
@@ -30,7 +30,7 @@ Lint has many `swappable_str_params` advice items on generated routes; warnings 
 - Tests live beside sources as `*_tests.blood` and must stay offline (no live Discord calls). Live probes are run temporarily and deleted.
 - `README.md` is the short showcase README; `docs/reference.md` holds detailed usage, limitations and layout notes. `docs/assets/discord-blood-logo.png` is the README logo (Gemini Nano Banana 3).
 
-## Blood 0.0.22 conventions and traps
+## Blood 0.0.23 conventions and traps
 
 - Write `let`, never `let mut`; use `if x is .Some(v)`, never `if let`.
 - Methods use named receivers, not `self`; attribute syntax is `@std.Json(...)`, never `#[...]`.
@@ -47,4 +47,5 @@ Lint has many `swappable_str_params` advice items on generated routes; warnings 
 
 ## Updating spec or Blood
 
-Re-check the `@std.Json` `omit_empty` behavior and `http.Client`/`WsConn` APIs when upgrading Blood; v0.0.22 is the tested compiler. Re-run all tests and the temporary live probes (public `GET /gateway`, gateway bogus-token close 4004) when changing transport or gateway code.
+Re-check the `@std.Json` `omit_empty` behavior and `http.Client`/`WsConn` APIs when upgrading Blood; v0.0.23 is the tested compiler. Re-run all tests and the temporary live probes (public `GET /gateway`, gateway bogus-token close 4004) when changing transport or gateway code.
+Blood 0.0.23 rejects the older toolchain's `.Blood` dependency pins. Run `blood pkg update` with the new toolchain, then `blood pkg fetch` when the package cache lacks verified dependency receipts.

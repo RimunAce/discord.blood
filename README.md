@@ -8,7 +8,7 @@
 
 <p align="center">
   <img alt="Discord API v10" src="https://img.shields.io/badge/Discord%20API-v10-5865f2.svg">
-  <img alt="Blood 0.0.22" src="https://img.shields.io/badge/Blood-0.0.22-cf2222.svg">
+  <img alt="Blood 0.0.23" src="https://img.shields.io/badge/Blood-0.0.23-cf2222.svg">
   <a href="https://github.com/RimunAce/discord.blood/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/RimunAce/discord.blood/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="Status: pre-alpha" src="https://img.shields.io/badge/status-pre--alpha-orange.svg">
 </p>
@@ -28,7 +28,7 @@ discord.blood provides REST and gateway clients, typed events and models, payloa
 
 ## Installation
 
-This workspace requires Blood 0.0.22. To check the package and run its offline tests:
+This workspace requires Blood 0.0.23. To check the package and run its offline tests:
 
 ```bash
 blood check discord
@@ -126,7 +126,7 @@ blood run echo_bot.main
 
 - [Reference](docs/reference.md): API usage, coverage and limitations.
 - [Echo bot](examples/echo_bot/README.md): setup and gateway behavior.
-- [Contributor notes](AGENTS.md): project layout and Blood 0.0.22 conventions.
+- [Contributor notes](AGENTS.md): project layout and Blood 0.0.23 conventions.
 - Source documentation lives in [`discord/`](discord/). You can also use `blood show <symbol>`.
 
 ## Development
@@ -140,7 +140,7 @@ blood build echo_bot.main -o echo_bot.exe
 
 ## Status
 
-Version 0.1.0 covers the checked-in [Discord OpenAPI snapshot](specs/README.md). Some bot features are outside its current scope:
+Version 0.1.1 covers the checked-in [Discord OpenAPI snapshot](specs/README.md). Some bot features are outside its current scope:
 
 - Voice gateway and audio, a shard supervisor, a command router and an event callback framework.
 - A proactive rate-limit queue. Requests retry after a 429 instead.

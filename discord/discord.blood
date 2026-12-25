@@ -10,7 +10,7 @@
 /// - `discord.webhook`: Ed25519 interaction signature verification.
 namespace discord
 
-pub const VERSION: str = "0.1.0"
+pub const VERSION: str = "0.1.1"
 pub const API_VERSION: str = "10"
 
 /// Root bundle for REST, gateway, TLS, DNS and task services.

@@ -5,7 +5,7 @@ namespace discord.rest
 pub const API_VERSION: str = "v10"
 pub const API_BASE: str = "https://discord.com/api/v10"
 pub const CDN_BASE: str = "https://cdn.discordapp.com"
-pub const DEFAULT_USER_AGENT: str = "DiscordBot (https://blood-lang.org, 0.1.0)"
+pub const DEFAULT_USER_AGENT: str = "DiscordBot (https://blood-lang.org, 0.1.1)"
 pub const MAX_RETRIES_DEFAULT: u64 = 3
 
 /// How `RestClient.request` authenticates. `Public` skips the Authorization header.
