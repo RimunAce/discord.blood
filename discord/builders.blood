@@ -1,0 +1,1869 @@
+/// Ergonomic, sparse-JSON builders for Discord outbound payloads.
+///
+/// Everything here lives in `discord.builder` and builds `discord.model.*` values or exact wire
+/// JSON strings. Wire payloads are emitted by `std.json.Writer` from the builder state, never by
+/// `std.json.encode` on a model struct, so unset optional fields are omitted instead of being sent
+/// as `null` and empty optional arrays are omitted. (`discord.model.*` still derives `std.Json`
+/// for decoding responses; its derived encoder is intentionally not used for requests.)
+///
+/// Public API map:
+///
+/// - Mentions (value type, constructors are static on `AllowedMentions`; fluent modifiers take
+///   and return `AllowedMentions`):
+///   `AllowedMentions.default()` (`{}`, Discord's context default), `.all()` (`parse` all three),
+///   `.none()` (`{"parse":[]}`), `.users(ids)` (`{"parse":[],"users":[...]}`),
+///   `.roles(ids)` (`{"parse":[],"roles":[...]}`), `.everyone()` (`{"parse":["everyone"]}`).
+///   Modifiers: `.with_users(ids)`, `.with_roles(ids)`, `.with_everyone()`, `.replied_user(bool)`,
+///   `.parse(types)`, `.to_json()`.
+///   `parse` is kept consistent with Discord's rule that `users`/`roles` lists are mutually
+///   exclusive with `"users"`/`"roles"` inside `parse`: setting a list removes its type from
+///   `parse` (and an unset `parse` becomes `[]` so the listed ids are the only mentionable ones).
+///
+/// - Embeds: `EmbedBuilder.new()` then `.title .description .url .color .timestamp .field .author
+///   .footer .image .thumbnail` (value-style, return the builder), `.build()` -> `Embed`, and
+///   `.to_json()` -> sparse JSON.
+///
+/// - Components (free functions returning `discord.model.Component`; JSON emitters
+///   `component_to_json` / `components_to_json`):
+///   `action_row`, `button`, `link_button`, `premium_button`, `string_select`, `user_select`,
+///   `role_select`, `mentionable_select`, `channel_select`, `text_input`, `select_option`.
+///   Style constants: `BUTTON_PRIMARY/SECONDARY/SUCCESS/DANGER/LINK/PREMIUM`,
+///   `TEXT_INPUT_SHORT/PARAGRAPH`, `COMPONENT_*`.
+///
+/// - Modals: `ModalBuilder.new(custom_id, title)`, `.text_input(...)`, `.component(c)`,
+///   `.components(list)`, `.build()` -> JSON. `.text_input` wraps each input in an Action Row for
+///   you; `.component`/`.components` append pre-built top-level components verbatim.
+///
+/// - Messages: `MessageBuilder.new()` then `.content .embed .embeds .embed_builder .component
+///   .components .tts .flags .ephemeral .suppress_embeds .silent .allowed_mentions .reply .poll
+///   .poll_duration_hours .file .files`, accessor `.uploads()`, wire JSON `.build()`, HTTP
+///   `.send(rest, channel_id)` and `.send_followup(rest, application_id, interaction_token)`.
+///
+/// - Application commands: `CommandBuilder.new(name, description)` then `.kind .option .options
+///   .default_member_permissions .dm_permission .nsfw .contexts .integration_types
+///   .name_localization .description_localization`, `.build()` -> JSON. Options are built with
+///   `CommandOptionBuilder`: `subcommand_option`, `subcommand_group_option`, `string_option`,
+///   `integer_option`, `boolean_option`, `user_option`, `channel_option`, `role_option`,
+///   `mentionable_option`, `number_option`, `attachment_option`, `command_choice`,
+///   `command_int_choice`, `command_number_choice`; `.required .autocomplete .choice .int_choice
+///   .number_choice .choices .min_value .max_value .min .max .min_length .max_length
+///   .channel_types .option .options .name_localization .description_localization .build()`.
+///
+/// - Interaction responses (exact callback payload JSON strings): `pong`, `message_callback`,
+///   `defer_callback`, `defer_update_callback`, `update_message_callback`, `autocomplete_callback`,
+///   `modal_callback`.
+namespace discord.builder
+
+// ---------------------------------------------------------------------------------------------
+// Constants
+// ---------------------------------------------------------------------------------------------
+
+/// Component types (`type` on a component object).
+pub const COMPONENT_ACTION_ROW: u64 = 1
+pub const COMPONENT_BUTTON: u64 = 2
+pub const COMPONENT_STRING_SELECT: u64 = 3
+pub const COMPONENT_TEXT_INPUT: u64 = 4
+pub const COMPONENT_USER_SELECT: u64 = 5
+pub const COMPONENT_ROLE_SELECT: u64 = 6
+pub const COMPONENT_MENTIONABLE_SELECT: u64 = 7
+pub const COMPONENT_CHANNEL_SELECT: u64 = 8
+
+/// Button styles (`style` on a button component).
+pub const BUTTON_PRIMARY: u64 = 1
+pub const BUTTON_SECONDARY: u64 = 2
+pub const BUTTON_SUCCESS: u64 = 3
+pub const BUTTON_DANGER: u64 = 4
+pub const BUTTON_LINK: u64 = 5
+pub const BUTTON_PREMIUM: u64 = 6
+
+/// Text input styles (`style` on a text input component).
+pub const TEXT_INPUT_SHORT: u64 = 1
+pub const TEXT_INPUT_PARAGRAPH: u64 = 2
+
+/// Message flags used by `MessageBuilder` convenience methods.
+pub const MESSAGE_FLAG_SUPPRESS_EMBEDS: u64 = 4
+pub const MESSAGE_FLAG_EPHEMERAL: u64 = 64
+pub const MESSAGE_FLAG_SUPPRESS_NOTIFICATIONS: u64 = 4096
+
+/// Application command types (`type` on a command).
+pub const COMMAND_CHAT_INPUT: u64 = 1
+pub const COMMAND_USER: u64 = 2
+pub const COMMAND_MESSAGE: u64 = 3
+
+/// Application command option types (`type` on an option).
+pub const OPTION_SUB_COMMAND: u64 = 1
+pub const OPTION_SUB_COMMAND_GROUP: u64 = 2
+pub const OPTION_STRING: u64 = 3
+pub const OPTION_INTEGER: u64 = 4
+pub const OPTION_BOOLEAN: u64 = 5
+pub const OPTION_USER: u64 = 6
+pub const OPTION_CHANNEL: u64 = 7
+pub const OPTION_ROLE: u64 = 8
+pub const OPTION_MENTIONABLE: u64 = 9
+pub const OPTION_NUMBER: u64 = 10
+pub const OPTION_ATTACHMENT: u64 = 11
+
+/// Interaction context types (`contexts` on a command).
+pub const CONTEXT_GUILD: u64 = 0
+pub const CONTEXT_BOT_DM: u64 = 1
+pub const CONTEXT_PRIVATE_CHANNEL: u64 = 2
+
+/// Application integration types (`integration_types` on a command).
+pub const INTEGRATION_GUILD_INSTALL: u64 = 0
+pub const INTEGRATION_USER_INSTALL: u64 = 1
+
+/// Interaction callback types (`type` on an interaction callback payload).
+pub const CALLBACK_PONG: u64 = 1
+pub const CALLBACK_MESSAGE: u64 = 4
+pub const CALLBACK_DEFER: u64 = 5
+pub const CALLBACK_DEFER_UPDATE: u64 = 6
+pub const CALLBACK_UPDATE_MESSAGE: u64 = 7
+pub const CALLBACK_AUTOCOMPLETE: u64 = 8
+pub const CALLBACK_MODAL: u64 = 9
+
+// ---------------------------------------------------------------------------------------------
+// Private JSON emission helpers
+// ---------------------------------------------------------------------------------------------
+
+/// Empty strings are treated as "unset" in optional text fields.
+priv fn opt_str(value: str) -> Option<str> {
+    if value.len() > 0 { .Some(value.clone()) } else { .None }
+}
+
+priv fn emit_str_list(mut w: std.json.Writer, items: Vec<str>) {
+    w.begin_array()
+    for item in items {
+        w.str(item)
+    }
+    w.end_array()
+}
+
+priv fn emit_u64_list(mut w: std.json.Writer, items: Vec<u64>) {
+    w.begin_array()
+    for item in items {
+        w.u64(item)
+    }
+    w.end_array()
+}
+
+/// Emits a non-empty localizations map as a JSON object in insertion order.
+priv fn emit_locale_map(mut w: std.json.Writer, m: Map<str, str>) {
+    w.begin_object()
+    let entries: Vec<(str, str)> = m.entries()
+    for entry in entries {
+        w.field_str(entry.0, entry.1)
+    }
+    w.end_object()
+}
+
+/// Partial emoji (`id?`, `name?`, `animated?`) for components, select options and polls.
+priv fn emit_partial_emoji(mut w: std.json.Writer, e: discord.model.Emoji) {
+    w.begin_object()
+    match e.id {
+        .Some(id) => { if id.len() > 0 { w.field_str("id", id) } },
+        .None => (),
+    }
+    match e.name {
+        .Some(name) => { if name.len() > 0 { w.field_str("name", name) } },
+        .None => (),
+    }
+    if e.animated { w.field_bool("animated", true) }
+    w.end_object()
+}
+
+/// Writes a number so whole values are emitted as JSON integers (`1`, not `1.0`), which Discord
+/// requires for `INTEGER` command-option bounds and choices.
+priv fn emit_number_field(mut w: std.json.Writer, key: str, value: f64) {
+    if value == 0.0 {
+        w.field_i64(key, 0)
+        return
+    }
+    let rounded: i64 = value.to_i64()
+    if rounded.to_f64() == value {
+        w.field_i64(key, rounded)
+    } else {
+        w.field_f64(key, value)
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// AllowedMentions
+// ---------------------------------------------------------------------------------------------
+
+/// Value for Discord's `allowed_mentions` object (`parse`, `users`, `roles`, `replied_user`).
+///
+/// Constructors are static on `AllowedMentions`; modifiers are value-style methods (take
+/// `move m`, return the changed value) so calls chain:
+/// `AllowedMentions.none().replied_user(true)`.
+///
+/// Discord rejects a payload that puts `"users"` in `parse` while also sending a non-empty `users`
+/// list (same for `"roles"`). The constructors and modifiers below never emit that combination:
+/// setting a list removes its type from `parse`, and an unset `parse` becomes `[]` so only the
+/// listed ids can be mentioned.
+///
+/// On a reply, Discord mentions the replied-to author only when `replied_user` is `true`;
+/// `AllowedMentions.none().replied_user(true)` suppresses content mentions but still pings the
+/// author being replied to.
+@derive(std.Eq)
+pub struct AllowedMentions {
+    /// `.None` omits `parse` (Discord default); `.Some([])` emits `"parse":[]` (parse nothing).
+    priv parse_types: Option<Vec<str>> = .None
+    priv users: Vec<str> = []
+    priv roles: Vec<str> = []
+    priv replied_user: Option<bool> = .None
+}
+
+/// Empty object `{}`: leave `allowed_mentions` to Discord's context default (regular messages parse
+/// all mention types; interaction/webhook responses parse user mentions only).
+pub fn AllowedMentions.default() -> AllowedMentions {
+    AllowedMentions {}
+}
+
+/// Explicitly allow every mention type: `{"parse":["users","roles","everyone"]}`.
+pub fn AllowedMentions.all() -> AllowedMentions {
+    AllowedMentions { parse_types: .Some(["users", "roles", "everyone"]) }
+}
+
+/// Suppress every mention parsed from content: `{"parse":[]}`.
+pub fn AllowedMentions.none() -> AllowedMentions {
+    AllowedMentions { parse_types: .Some([]) }
+}
+
+/// Allow only `@everyone`/`@here` from content: `{"parse":["everyone"]}`.
+pub fn AllowedMentions.everyone() -> AllowedMentions {
+    AllowedMentions { parse_types: .Some(["everyone"]) }
+}
+
+/// Allow only the listed user ids (and nothing else): `{"parse":[],"users":[...]}`.
+pub fn AllowedMentions.users(ids: Vec<str>) -> AllowedMentions {
+    AllowedMentions { parse_types: .Some([]), users: ids.clone() }
+}
+
+/// Allow only the listed role ids (and nothing else): `{"parse":[],"roles":[...]}`.
+pub fn AllowedMentions.roles(ids: Vec<str>) -> AllowedMentions {
+    AllowedMentions { parse_types: .Some([]), roles: ids.clone() }
+}
+
+/// Drops `"users"`/`"roles"` from `types` while the matching id list is non-empty, and duplicates.
+priv fn clean_parse(types: Vec<str>, users: Vec<str>, roles: Vec<str>) -> Vec<str> {
+    let out: Vec<str> = []
+    for t in types {
+        let blocked: bool = (t == "users" && users.len() > 0) || (t == "roles" && roles.len() > 0)
+        if !blocked && !out.contains(t) {
+            out.push(t.clone())
+        }
+    }
+    out
+}
+
+priv fn ensure_parse_item(items: Vec<str>, item: str) -> Vec<str> {
+    let out: Vec<str> = []
+    let found: bool = false
+    for t in items {
+        if t == item { found = true }
+        out.push(t.clone())
+    }
+    if !found {
+        out.push(item.clone())
+    }
+    out
+}
+
+/// Restricts user mentions to `ids`. If `parse` was unset it becomes `[]` (so nothing else is
+/// parsed); a `"users"` entry already in `parse` is removed to satisfy Discord's validation.
+pub fn AllowedMentions.with_users(move m: AllowedMentions, ids: Vec<str>) -> AllowedMentions {
+    let previous: Option<Vec<str>> = m.parse_types.clone()
+    m.users = ids.clone()
+    m.parse_types = match previous {
+        .None => .Some([]),
+        .Some(types) => .Some(clean_parse(types, m.users, m.roles)),
+    }
+    m
+}
+
+/// Restricts role mentions to `ids`; same `parse` rules as [[AllowedMentions.with_users]].
+pub fn AllowedMentions.with_roles(move m: AllowedMentions, ids: Vec<str>) -> AllowedMentions {
+    let previous: Option<Vec<str>> = m.parse_types.clone()
+    m.roles = ids.clone()
+    m.parse_types = match previous {
+        .None => .Some([]),
+        .Some(types) => .Some(clean_parse(types, m.users, m.roles)),
+    }
+    m
+}
+
+/// Adds `"everyone"` to `parse` (an unset `parse` becomes `["everyone"]`).
+pub fn AllowedMentions.with_everyone(move m: AllowedMentions) -> AllowedMentions {
+    let previous: Option<Vec<str>> = m.parse_types.clone()
+    m.parse_types = match previous {
+        .None => .Some(["everyone"]),
+        .Some(types) => .Some(ensure_parse_item(types, "everyone")),
+    }
+    m
+}
+
+/// Sets `replied_user`: whether a reply mentions the author of the replied-to message.
+pub fn AllowedMentions.replied_user(move m: AllowedMentions, replied: bool) -> AllowedMentions {
+    m.replied_user = .Some(replied)
+    m
+}
+
+/// Sets `parse` directly (deduplicated; conflicting `"users"`/`"roles"` entries are dropped while
+/// the matching id list is non-empty). Pass an empty list to parse nothing.
+pub fn AllowedMentions.parse(move m: AllowedMentions, types: Vec<str>) -> AllowedMentions {
+    let cleaned: Vec<str> = clean_parse(types, m.users, m.roles)
+    m.parse_types = .Some(cleaned)
+    m
+}
+
+pub fn AllowedMentions.to_json(m: AllowedMentions) -> str {
+    let w: std.json.Writer = std.json.Writer.new()
+    emit_allowed_mentions(mut w, m)
+    w.finish()
+}
+
+priv fn emit_allowed_mentions(mut w: std.json.Writer, m: AllowedMentions) {
+    w.begin_object()
+    match m.parse_types {
+        .Some(types) => {
+            w.key("parse")
+            emit_str_list(mut w, types)
+        },
+        .None => (),
+    }
+    if m.users.len() > 0 {
+        w.key("users")
+        emit_str_list(mut w, m.users)
+    }
+    if m.roles.len() > 0 {
+        w.key("roles")
+        emit_str_list(mut w, m.roles)
+    }
+    match m.replied_user {
+        .Some(v) => { w.field_bool("replied_user", v) },
+        .None => (),
+    }
+    w.end_object()
+}
+
+// ---------------------------------------------------------------------------------------------
+// EmbedBuilder
+// ---------------------------------------------------------------------------------------------
+
+/// Sparse JSON emitter for `discord.model.Embed` (shared by `EmbedBuilder.to_json()` and
+/// `MessageBuilder.build()`). Unset optional members and empty `fields` are omitted.
+priv fn emit_embed(mut w: std.json.Writer, e: discord.model.Embed) {
+    w.begin_object()
+    match e.kind {
+        .Some(v) => { if v.len() > 0 { w.field_str("type", v) } },
+        .None => (),
+    }
+    match e.title {
+        .Some(v) => { if v.len() > 0 { w.field_str("title", v) } },
+        .None => (),
+    }
+    match e.description {
+        .Some(v) => { if v.len() > 0 { w.field_str("description", v) } },
+        .None => (),
+    }
+    match e.url {
+        .Some(v) => { if v.len() > 0 { w.field_str("url", v) } },
+        .None => (),
+    }
+    match e.timestamp {
+        .Some(v) => { if v.len() > 0 { w.field_str("timestamp", v) } },
+        .None => (),
+    }
+    match e.color {
+        .Some(v) => { w.field_u64("color", v) },
+        .None => (),
+    }
+    match e.footer {
+        .Some(f) => {
+            if f.text.len() > 0 {
+                w.key("footer")
+                w.begin_object()
+                w.field_str("text", f.text)
+                match f.icon_url {
+                    .Some(u) => { if u.len() > 0 { w.field_str("icon_url", u) } },
+                    .None => (),
+                }
+                w.end_object()
+            }
+        },
+        .None => (),
+    }
+    match e.image {
+        .Some(m) => {
+            if m.url.len() > 0 {
+                w.key("image")
+                w.begin_object()
+                w.field_str("url", m.url)
+                w.end_object()
+            }
+        },
+        .None => (),
+    }
+    match e.thumbnail {
+        .Some(m) => {
+            if m.url.len() > 0 {
+                w.key("thumbnail")
+                w.begin_object()
+                w.field_str("url", m.url)
+                w.end_object()
+            }
+        },
+        .None => (),
+    }
+    match e.author {
+        .Some(a) => {
+            if a.name.len() > 0 {
+                w.key("author")
+                w.begin_object()
+                w.field_str("name", a.name)
+                match a.url {
+                    .Some(u) => { if u.len() > 0 { w.field_str("url", u) } },
+                    .None => (),
+                }
+                match a.icon_url {
+                    .Some(u) => { if u.len() > 0 { w.field_str("icon_url", u) } },
+                    .None => (),
+                }
+                w.end_object()
+            }
+        },
+        .None => (),
+    }
+    if e.fields.len() > 0 {
+        w.key("fields")
+        w.begin_array()
+        for f in e.fields {
+            w.begin_object()
+            w.field_str("name", f.name)
+            w.field_str("value", f.value)
+            if f.inline { w.field_bool("inline", true) }
+            w.end_object()
+        }
+        w.end_array()
+    }
+    w.end_object()
+}
+
+/// Value-style embed builder. Every setter returns the builder, so calls chain:
+/// `EmbedBuilder.new().title("Hi").color(0x5865F2).field("k", "v", true)`.
+///
+/// Passing an empty string to `title`, `description`, `url`, `timestamp`, `image`, `thumbnail`,
+/// `author` (name), or `footer` (text) clears that field instead of emitting an empty value.
+pub struct EmbedBuilder {
+    priv title: Option<str> = .None
+    priv description: Option<str> = .None
+    priv url: Option<str> = .None
+    priv timestamp: Option<str> = .None
+    priv color: Option<u64> = .None
+    priv footer: Option<discord.model.EmbedFooter> = .None
+    priv image: Option<discord.model.EmbedMedia> = .None
+    priv thumbnail: Option<discord.model.EmbedMedia> = .None
+    priv author: Option<discord.model.EmbedAuthor> = .None
+    priv fields: Vec<discord.model.EmbedField> = []
+}
+
+pub fn EmbedBuilder.new() -> EmbedBuilder {
+    EmbedBuilder {}
+}
+
+pub fn EmbedBuilder.title(move b: EmbedBuilder, title: str) -> EmbedBuilder {
+    b.title = opt_str(title)
+    b
+}
+
+pub fn EmbedBuilder.description(move b: EmbedBuilder, description: str) -> EmbedBuilder {
+    b.description = opt_str(description)
+    b
+}
+
+pub fn EmbedBuilder.url(move b: EmbedBuilder, url: str) -> EmbedBuilder {
+    b.url = opt_str(url)
+    b
+}
+
+/// Embed accent color as a 24-bit RGB integer (e.g. `0x5865F2`). `0` is a valid color.
+pub fn EmbedBuilder.color(move b: EmbedBuilder, color: u64) -> EmbedBuilder {
+    b.color = .Some(color)
+    b
+}
+
+/// ISO8601 timestamp string.
+pub fn EmbedBuilder.timestamp(move b: EmbedBuilder, timestamp: str) -> EmbedBuilder {
+    b.timestamp = opt_str(timestamp)
+    b
+}
+
+/// Appends a field. Discord limits: name 1-256 chars, value 1-1024 chars, up to 25 fields.
+pub fn EmbedBuilder.field(move b: EmbedBuilder, name: str, value: str, inline: bool = false) -> EmbedBuilder {
+    b.fields.push(discord.model.EmbedField { name: name.clone(), value: value.clone(), inline })
+    b
+}
+
+/// Sets the author block; an empty `name` clears it, empty `url`/`icon_url` are omitted.
+pub fn EmbedBuilder.author(move b: EmbedBuilder, name: str, url: str = "", icon_url: str = "") -> EmbedBuilder {
+    if name.len() == 0 {
+        b.author = .None
+    } else {
+        b.author = .Some(discord.model.EmbedAuthor {
+            name: name.clone(),
+            url: opt_str(url),
+            icon_url: opt_str(icon_url),
+        })
+    }
+    b
+}
+
+/// Sets the footer; an empty `text` clears it, an empty `icon_url` is omitted.
+pub fn EmbedBuilder.footer(move b: EmbedBuilder, text: str, icon_url: str = "") -> EmbedBuilder {
+    if text.len() == 0 {
+        b.footer = .None
+    } else {
+        b.footer = .Some(discord.model.EmbedFooter {
+            text: text.clone(),
+            icon_url: opt_str(icon_url),
+        })
+    }
+    b
+}
+
+/// Sets the large image; an empty `url` clears it. Use `attachment://filename` for uploads.
+pub fn EmbedBuilder.image(move b: EmbedBuilder, url: str) -> EmbedBuilder {
+    if url.len() == 0 {
+        b.image = .None
+    } else {
+        b.image = .Some(discord.model.EmbedMedia { url: url.clone() })
+    }
+    b
+}
+
+/// Sets the thumbnail; an empty `url` clears it.
+pub fn EmbedBuilder.thumbnail(move b: EmbedBuilder, url: str) -> EmbedBuilder {
+    if url.len() == 0 {
+        b.thumbnail = .None
+    } else {
+        b.thumbnail = .Some(discord.model.EmbedMedia { url: url.clone() })
+    }
+    b
+}
+
+/// Converts the builder into a `discord.model.Embed` (the builder stays usable; fields are cloned).
+pub fn EmbedBuilder.build(b: EmbedBuilder) -> discord.model.Embed {
+    discord.model.Embed {
+        title: b.title.clone(),
+        description: b.description.clone(),
+        url: b.url.clone(),
+        timestamp: b.timestamp.clone(),
+        color: b.color,
+        footer: b.footer.clone(),
+        image: b.image.clone(),
+        thumbnail: b.thumbnail.clone(),
+        author: b.author.clone(),
+        fields: b.fields.clone(),
+    }
+}
+
+/// Sparse JSON for this embed: only set fields, no `null`s.
+pub fn EmbedBuilder.to_json(b: EmbedBuilder) -> str {
+    let w: std.json.Writer = std.json.Writer.new()
+    emit_embed(mut w, b.build())
+    w.finish()
+}
+
+// ---------------------------------------------------------------------------------------------
+// Components
+// ---------------------------------------------------------------------------------------------
+
+/// Builds a `discord.model.SelectOption` for `string_select`.
+/// `selected` maps to Discord's `default` (pre-selected option) flag.
+pub fn select_option(
+    label: str,
+    value: str,
+    description: str = "",
+    selected: bool = false,
+    emoji: Option<discord.model.Emoji> = .None,
+) -> discord.model.SelectOption {
+    discord.model.SelectOption {
+        label: label.clone(),
+        value: value.clone(),
+        description: opt_str(description),
+        default: selected,
+        emoji: emoji.clone(),
+    }
+}
+
+/// Button styles 1-4 (`BUTTON_PRIMARY`, `BUTTON_SECONDARY`, `BUTTON_SUCCESS`, `BUTTON_DANGER`).
+/// `label` may be empty only if the caller later attaches an emoji; `custom_id` is required.
+pub fn button(custom_id: str, label: str, style: u64 = BUTTON_PRIMARY) -> discord.model.Component {
+    discord.model.Component {
+        kind: COMPONENT_BUTTON,
+        custom_id: .Some(custom_id.clone()),
+        label: opt_str(label),
+        style: .Some(style),
+    }
+}
+
+/// Link button (`style: 5`); opens `url`, never sends an interaction and carries no `custom_id`.
+pub fn link_button(label: str, url: str) -> discord.model.Component {
+    discord.model.Component {
+        kind: COMPONENT_BUTTON,
+        label: opt_str(label),
+        style: .Some(BUTTON_LINK),
+        url: opt_str(url),
+    }
+}
+
+/// Premium (SKU purchase) button (`style: 6`); carries `sku_id`, no `custom_id` or label needed.
+pub fn premium_button(sku_id: str, label: str = "") -> discord.model.Component {
+    discord.model.Component {
+        kind: COMPONENT_BUTTON,
+        label: opt_str(label),
+        style: .Some(BUTTON_PREMIUM),
+        sku_id: opt_str(sku_id),
+    }
+}
+
+/// Wraps components in an Action Row (`type: 1`): up to 5 buttons or one select menu.
+pub fn action_row(components: Vec<discord.model.Component>) -> discord.model.Component {
+    discord.model.Component { kind: COMPONENT_ACTION_ROW, components: components.clone() }
+}
+
+/// String select menu (`type: 3`). Empty `placeholder` is omitted. Emits `options` even when the
+/// list is empty (Discord requires 1-25 options; build valid input).
+pub fn string_select(
+    custom_id: str,
+    options: Vec<discord.model.SelectOption>,
+    placeholder: str = "",
+    min_values: u64 = 1,
+    max_values: u64 = 1,
+) -> discord.model.Component {
+    discord.model.Component {
+        kind: COMPONENT_STRING_SELECT,
+        custom_id: .Some(custom_id.clone()),
+        placeholder: opt_str(placeholder),
+        min_values: .Some(min_values),
+        max_values: .Some(max_values),
+        options: options.clone(),
+    }
+}
+
+/// User select menu (`type: 5`). Empty `placeholder` is omitted.
+pub fn user_select(
+    custom_id: str,
+    placeholder: str = "",
+    min_values: u64 = 1,
+    max_values: u64 = 1,
+) -> discord.model.Component {
+    discord.model.Component {
+        kind: COMPONENT_USER_SELECT,
+        custom_id: .Some(custom_id.clone()),
+        placeholder: opt_str(placeholder),
+        min_values: .Some(min_values),
+        max_values: .Some(max_values),
+    }
+}
+
+/// Role select menu (`type: 6`). Empty `placeholder` is omitted.
+pub fn role_select(
+    custom_id: str,
+    placeholder: str = "",
+    min_values: u64 = 1,
+    max_values: u64 = 1,
+) -> discord.model.Component {
+    discord.model.Component {
+        kind: COMPONENT_ROLE_SELECT,
+        custom_id: .Some(custom_id.clone()),
+        placeholder: opt_str(placeholder),
+        min_values: .Some(min_values),
+        max_values: .Some(max_values),
+    }
+}
+
+/// Mentionable select menu (`type: 7`). Empty `placeholder` is omitted.
+pub fn mentionable_select(
+    custom_id: str,
+    placeholder: str = "",
+    min_values: u64 = 1,
+    max_values: u64 = 1,
+) -> discord.model.Component {
+    discord.model.Component {
+        kind: COMPONENT_MENTIONABLE_SELECT,
+        custom_id: .Some(custom_id.clone()),
+        placeholder: opt_str(placeholder),
+        min_values: .Some(min_values),
+        max_values: .Some(max_values),
+    }
+}
+
+/// Channel select menu (`type: 8`); an empty `channel_types` list allows every channel type.
+pub fn channel_select(
+    custom_id: str,
+    channel_types: Vec<u64> = [],
+    placeholder: str = "",
+    min_values: u64 = 1,
+    max_values: u64 = 1,
+) -> discord.model.Component {
+    discord.model.Component {
+        kind: COMPONENT_CHANNEL_SELECT,
+        custom_id: .Some(custom_id.clone()),
+        placeholder: opt_str(placeholder),
+        min_values: .Some(min_values),
+        max_values: .Some(max_values),
+        channel_types: channel_types.clone(),
+    }
+}
+
+/// Text input (`type: 4`) for modals. `style` is `TEXT_INPUT_SHORT` (1) or `TEXT_INPUT_PARAGRAPH`
+/// (2). `placeholder`/`value` are omitted when empty; `min_length`/`max_length` are omitted when
+/// `0`. `required` is always emitted.
+pub fn text_input(
+    custom_id: str,
+    label: str,
+    style: u64 = TEXT_INPUT_SHORT,
+    required: bool = true,
+    placeholder: str = "",
+    value: str = "",
+    min_length: u64 = 0,
+    max_length: u64 = 0,
+) -> discord.model.Component {
+    discord.model.Component {
+        kind: COMPONENT_TEXT_INPUT,
+        custom_id: .Some(custom_id.clone()),
+        label: opt_str(label),
+        style: .Some(style),
+        required: .Some(required),
+        placeholder: opt_str(placeholder),
+        value: opt_str(value),
+        min_length: if min_length > 0 { .Some(min_length) } else { .None },
+        max_length: if max_length > 0 { .Some(max_length) } else { .None },
+    }
+}
+
+priv fn emit_select_option(mut w: std.json.Writer, o: discord.model.SelectOption) {
+    w.begin_object()
+    w.field_str("label", o.label)
+    w.field_str("value", o.value)
+    match o.description {
+        .Some(d) => { if d.len() > 0 { w.field_str("description", d) } },
+        .None => (),
+    }
+    if o.default { w.field_bool("default", true) }
+    match o.emoji {
+        .Some(e) => {
+            w.key("emoji")
+            emit_partial_emoji(mut w, e)
+        },
+        .None => (),
+    }
+    w.end_object()
+}
+
+/// Sparse emitter for any `discord.model.Component`: only set, non-empty, relevant members are
+/// written. Classic components (action rows, buttons, selects, text inputs) plus Components v2
+/// passthrough fields (`content`, `accessory`, `items`, `media`, `file`, `divider`, `spacing`,
+/// `spoiler`, `flags`, `allowed_mentions`). `disabled:false` / `required:None` are omitted.
+priv fn emit_component(mut w: std.json.Writer, c: discord.model.Component) {
+    w.begin_object()
+    w.field_u64("type", c.kind)
+    match c.id {
+        .Some(v) => { w.field_u64("id", v) },
+        .None => (),
+    }
+    match c.custom_id {
+        .Some(v) => { if v.len() > 0 { w.field_str("custom_id", v) } },
+        .None => (),
+    }
+    match c.style {
+        .Some(v) => { w.field_u64("style", v) },
+        .None => (),
+    }
+    match c.label {
+        .Some(v) => { if v.len() > 0 { w.field_str("label", v) } },
+        .None => (),
+    }
+    match c.emoji {
+        .Some(e) => {
+            w.key("emoji")
+            emit_partial_emoji(mut w, e)
+        },
+        .None => (),
+    }
+    match c.url {
+        .Some(v) => { if v.len() > 0 { w.field_str("url", v) } },
+        .None => (),
+    }
+    match c.sku_id {
+        .Some(v) => { if v.len() > 0 { w.field_str("sku_id", v) } },
+        .None => (),
+    }
+    if c.disabled { w.field_bool("disabled", true) }
+    match c.placeholder {
+        .Some(v) => { if v.len() > 0 { w.field_str("placeholder", v) } },
+        .None => (),
+    }
+    match c.min_values {
+        .Some(v) => { w.field_u64("min_values", v) },
+        .None => (),
+    }
+    match c.max_values {
+        .Some(v) => { w.field_u64("max_values", v) },
+        .None => (),
+    }
+    if c.options.len() > 0 || c.kind == COMPONENT_STRING_SELECT {
+        w.key("options")
+        w.begin_array()
+        for o in c.options {
+            emit_select_option(mut w, o)
+        }
+        w.end_array()
+    }
+    if c.channel_types.len() > 0 {
+        w.key("channel_types")
+        emit_u64_list(mut w, c.channel_types)
+    }
+    if c.default_values.len() > 0 {
+        w.key("default_values")
+        w.begin_array()
+        for v in c.default_values {
+            w.value(v)
+        }
+        w.end_array()
+    }
+    match c.required {
+        .Some(v) => { w.field_bool("required", v) },
+        .None => (),
+    }
+    match c.value {
+        .Some(v) => { if v.len() > 0 { w.field_str("value", v) } },
+        .None => (),
+    }
+    match c.min_length {
+        .Some(v) => { w.field_u64("min_length", v) },
+        .None => (),
+    }
+    match c.max_length {
+        .Some(v) => { w.field_u64("max_length", v) },
+        .None => (),
+    }
+    if c.components.len() > 0 {
+        w.key("components")
+        emit_component_list(mut w, c.components)
+    }
+    if c.values.len() > 0 {
+        w.key("values")
+        emit_str_list(mut w, c.values)
+    }
+    match c.content {
+        .Some(v) => { if v.len() > 0 { w.field_str("content", v) } },
+        .None => (),
+    }
+    match c.accessory {
+        .Some(v) => { w.field("accessory", v) },
+        .None => (),
+    }
+    if c.items.len() > 0 {
+        w.key("items")
+        w.begin_array()
+        for v in c.items {
+            w.value(v)
+        }
+        w.end_array()
+    }
+    match c.media {
+        .Some(v) => { w.field("media", v) },
+        .None => (),
+    }
+    match c.file {
+        .Some(v) => { w.field("file", v) },
+        .None => (),
+    }
+    match c.divider {
+        .Some(v) => { w.field_bool("divider", v) },
+        .None => (),
+    }
+    match c.spacing {
+        .Some(v) => { w.field_u64("spacing", v) },
+        .None => (),
+    }
+    match c.spoiler {
+        .Some(v) => { w.field_bool("spoiler", v) },
+        .None => (),
+    }
+    match c.flags {
+        .Some(v) => { w.field_u64("flags", v) },
+        .None => (),
+    }
+    match c.allowed_mentions {
+        .Some(v) => { w.field("allowed_mentions", v) },
+        .None => (),
+    }
+    w.end_object()
+}
+
+priv fn emit_component_list(mut w: std.json.Writer, components: Vec<discord.model.Component>) {
+    w.begin_array()
+    for c in components {
+        emit_component(mut w, c)
+    }
+    w.end_array()
+}
+
+/// Sparse JSON for a single component (no `null`s, unset optionals and empty arrays omitted).
+pub fn component_to_json(c: discord.model.Component) -> str {
+    let w: std.json.Writer = std.json.Writer.new()
+    emit_component(mut w, c)
+    w.finish()
+}
+
+/// Sparse JSON array (`[...]`) for a list of components, e.g. a message `components` value or a
+/// modal `components` value. Empty input yields `[]`.
+pub fn components_to_json(components: Vec<discord.model.Component>) -> str {
+    let w: std.json.Writer = std.json.Writer.new()
+    emit_component_list(mut w, components)
+    w.finish()
+}
+
+// ---------------------------------------------------------------------------------------------
+// ModalBuilder
+// ---------------------------------------------------------------------------------------------
+
+/// Modal payload builder (`{"custom_id","title","components"}`).
+///
+/// `.text_input(...)` wraps the input in its own Action Row (`type: 1`), which is the classic modal
+/// layout Discord requires (text inputs must sit inside Action Rows; up to 5 rows per modal).
+/// `.component`/`.components` append top-level components verbatim: pass `action_row([...])` rows
+/// there. A modal must contain at least one text input to be accepted by Discord; `build()` does
+/// not validate limits (title 1-45 chars, custom_id 1-100 chars, 1-5 rows).
+pub struct ModalBuilder {
+    priv custom_id: str
+    priv title: str
+    priv components: Vec<discord.model.Component> = []
+}
+
+pub fn ModalBuilder.new(custom_id: str, title: str) -> ModalBuilder {
+    ModalBuilder { custom_id: custom_id.clone(), title: title.clone() }
+}
+
+/// Appends a text input wrapped in its own Action Row (same parameters as [[text_input]]).
+pub fn ModalBuilder.text_input(
+    move m: ModalBuilder,
+    custom_id: str,
+    label: str,
+    style: u64 = TEXT_INPUT_SHORT,
+    required: bool = true,
+    placeholder: str = "",
+    value: str = "",
+    min_length: u64 = 0,
+    max_length: u64 = 0,
+) -> ModalBuilder {
+    let input: discord.model.Component = discord.builder.text_input(
+        custom_id, label, style, required, placeholder, value, min_length, max_length,
+    )
+    m.components.push(discord.builder.action_row([input]))
+    m
+}
+
+/// Appends one pre-built top-level component (expected to be an Action Row containing inputs).
+pub fn ModalBuilder.component(move m: ModalBuilder, component: discord.model.Component) -> ModalBuilder {
+    m.components.push(component.clone())
+    m
+}
+
+/// Appends pre-built top-level components (expected to be Action Rows containing inputs).
+pub fn ModalBuilder.components(move m: ModalBuilder, components: Vec<discord.model.Component>) -> ModalBuilder {
+    m.components.append_cloned(components)
+    m
+}
+
+/// Modal JSON: `{"custom_id":...,"title":...,"components":[...]}` with sparse components.
+pub fn ModalBuilder.build(m: ModalBuilder) -> str {
+    let w: std.json.Writer = std.json.Writer.new()
+    w.begin_object()
+    w.field_str("custom_id", m.custom_id)
+    w.field_str("title", m.title)
+    w.key("components")
+    emit_component_list(mut w, m.components)
+    w.end_object()
+    w.finish()
+}
+
+// ---------------------------------------------------------------------------------------------
+// MessageBuilder
+// ---------------------------------------------------------------------------------------------
+
+/// Sparse emitter for the message payload fields shared by `MessageBuilder.build()` and the
+/// interaction callback helpers (`message_callback`, `update_message_callback`).
+///
+/// When uploads are queued, `attachments` placeholders (`id` = file index, `filename`, optional
+/// `description`/`is_spoiler`) are emitted so Discord maps `files[n]` and keeps descriptions.
+priv fn emit_message_fields(mut w: std.json.Writer, b: MessageBuilder, extra_flags: u64) {
+    match b.content {
+        .Some(c) => { if c.len() > 0 { w.field_str("content", c) } },
+        .None => (),
+    }
+    if b.embeds.len() > 0 {
+        w.key("embeds")
+        w.begin_array()
+        for e in b.embeds {
+            emit_embed(mut w, e)
+        }
+        w.end_array()
+    }
+    if b.components.len() > 0 {
+        w.key("components")
+        emit_component_list(mut w, b.components)
+    }
+    match b.tts {
+        .Some(v) => { w.field_bool("tts", v) },
+        .None => (),
+    }
+    let flags: u64 = b.flags | extra_flags
+    if flags != 0 { w.field_u64("flags", flags) }
+    match b.allowed_mentions {
+        .Some(am) => {
+            w.key("allowed_mentions")
+            emit_allowed_mentions(mut w, am)
+        },
+        .None => (),
+    }
+    match b.reply_ref {
+        .Some(r) => {
+            w.key("message_reference")
+            emit_message_reference(mut w, r)
+        },
+        .None => (),
+    }
+    match b.poll {
+        .Some(p) => {
+            w.key("poll")
+            emit_poll_create(mut w, p, b.poll_duration_hours)
+        },
+        .None => (),
+    }
+    if b.uploads.len() > 0 {
+        w.key("attachments")
+        w.begin_array()
+        for i in 0..b.uploads.len() {
+            w.begin_object()
+            w.field_i64("id", i.to_i64())
+            w.field_str("filename", b.uploads[i].filename)
+            match b.uploads[i].description {
+                .Some(d) => { if d.len() > 0 { w.field_str("description", d) } },
+                .None => (),
+            }
+            if b.uploads[i].spoiler { w.field_bool("is_spoiler", true) }
+            w.end_object()
+        }
+        w.end_array()
+    }
+}
+
+priv fn emit_message_reference(mut w: std.json.Writer, r: discord.model.MessageReference) {
+    w.begin_object()
+    match r.message_id {
+        .Some(v) => { if v.len() > 0 { w.field_str("message_id", v) } },
+        .None => (),
+    }
+    match r.channel_id {
+        .Some(v) => { if v.len() > 0 { w.field_str("channel_id", v) } },
+        .None => (),
+    }
+    match r.guild_id {
+        .Some(v) => { if v.len() > 0 { w.field_str("guild_id", v) } },
+        .None => (),
+    }
+    match r.kind {
+        .Some(v) => { w.field_u64("type", v) },
+        .None => (),
+    }
+    match r.fail_if_not_exists {
+        .Some(v) => { w.field_bool("fail_if_not_exists", v) },
+        .None => (),
+    }
+    w.end_object()
+}
+
+/// Emits Discord's `PollCreateRequest`: `question`, `answers[].poll_media`, `duration` (hours,
+/// range 1-768; defaults to 24 when no duration was set), `allow_multiselect` (only when true),
+/// `layout_type` (only when != 1). Response-only `Poll.expiry`, `Poll.results`, the
+/// `Poll.layout_type` default and answer `answer_id` are not sent.
+priv fn emit_poll_create(
+    mut w: std.json.Writer,
+    p: discord.model.Poll,
+    duration_hours: Option<u64>,
+) {
+    w.begin_object()
+    w.key("question")
+    emit_poll_media(mut w, p.question)
+    w.key("answers")
+    w.begin_array()
+    for a in p.answers {
+        w.begin_object()
+        w.key("poll_media")
+        emit_poll_media(mut w, a.poll_media)
+        w.end_object()
+    }
+    w.end_array()
+    match duration_hours {
+        .Some(h) => { w.field_u64("duration", h) },
+        .None => { w.field_u64("duration", 24u64) },
+    }
+    if p.allow_multiselect { w.field_bool("allow_multiselect", true) }
+    if p.layout_type != 1 { w.field_u64("layout_type", p.layout_type) }
+    w.end_object()
+}
+
+priv fn emit_poll_media(mut w: std.json.Writer, m: discord.model.PollMedia) {
+    w.begin_object()
+    match m.text {
+        .Some(t) => { if t.len() > 0 { w.field_str("text", t) } },
+        .None => (),
+    }
+    match m.emoji {
+        .Some(e) => {
+            w.key("emoji")
+            emit_partial_emoji(mut w, e)
+        },
+        .None => (),
+    }
+    w.end_object()
+}
+
+/// Sparse message payload builder for `POST /channels/{id}/messages`, interaction callbacks,
+/// webhook followups, and message edits.
+///
+/// Value-style methods return the builder so calls chain; `.build()` takes the builder by read
+/// borrow. `.build()` produces the JSON body for `payload_json` (or `data` in an interaction
+/// callback): only set fields are emitted, plus `attachments` placeholders when `.file`/`.files`
+/// were used. A fresh builder builds to `{}`.
+///
+/// `.send` and `.send_followup` require `std.sys.Random` because Blood checks the multipart branch
+/// even when no files are queued (`http.Client.Host` provides it). Queued files are only sent by
+/// `.send`, `.send_followup`, and `discord.rest.RestClient.followup_message` /
+/// `edit_interaction_response`; callback helpers such as `message_callback` emit JSON only.
+pub struct MessageBuilder {
+    priv content: Option<str> = .None
+    priv embeds: Vec<discord.model.Embed> = []
+    priv components: Vec<discord.model.Component> = []
+    priv flags: u64 = 0
+    priv tts: Option<bool> = .None
+    priv allowed_mentions: Option<AllowedMentions> = .None
+    priv reply_ref: Option<discord.model.MessageReference> = .None
+    priv poll: Option<discord.model.Poll> = .None
+    priv poll_duration_hours: Option<u64> = .None
+    priv uploads: Vec<discord.rest.FileUpload> = []
+}
+
+pub fn MessageBuilder.new() -> MessageBuilder {
+    MessageBuilder {}
+}
+
+/// Sets the message content (1-2000 chars). An empty string clears it.
+pub fn MessageBuilder.content(move b: MessageBuilder, content: str) -> MessageBuilder {
+    b.content = opt_str(content)
+    b
+}
+
+/// Appends a pre-built embed (up to 10 embeds per message).
+pub fn MessageBuilder.embed(move b: MessageBuilder, embed: discord.model.Embed) -> MessageBuilder {
+    b.embeds.push(embed.clone())
+    b
+}
+
+/// Appends `builder.build()` to the embeds.
+pub fn MessageBuilder.embed_builder(move b: MessageBuilder, builder: EmbedBuilder) -> MessageBuilder {
+    b.embeds.push(builder.build())
+    b
+}
+
+/// Appends pre-built embeds.
+pub fn MessageBuilder.embeds(move b: MessageBuilder, embeds: Vec<discord.model.Embed>) -> MessageBuilder {
+    b.embeds.append_cloned(embeds)
+    b
+}
+
+/// Appends one top-level component (e.g. an `action_row([...])`).
+pub fn MessageBuilder.component(move b: MessageBuilder, component: discord.model.Component) -> MessageBuilder {
+    b.components.push(component.clone())
+    b
+}
+
+/// Appends top-level components.
+pub fn MessageBuilder.components(move b: MessageBuilder, components: Vec<discord.model.Component>) -> MessageBuilder {
+    b.components.append_cloned(components)
+    b
+}
+
+/// Sets `tts` explicitly (`true` or `false`); unset omits the key.
+pub fn MessageBuilder.tts(move b: MessageBuilder, enabled: bool) -> MessageBuilder {
+    b.tts = .Some(enabled)
+    b
+}
+
+/// Replaces the raw `flags` bitfield. Prefer the named helpers below for single flags.
+pub fn MessageBuilder.flags(move b: MessageBuilder, flags: u64) -> MessageBuilder {
+    b.flags = flags
+    b
+}
+
+/// Sets `EPHEMERAL` (flag `64`): only the invoking user can see the message.
+pub fn MessageBuilder.ephemeral(move b: MessageBuilder) -> MessageBuilder {
+    b.flags = b.flags | MESSAGE_FLAG_EPHEMERAL
+    b
+}
+
+/// Sets `SUPPRESS_EMBEDS` (flag `4`): links in `content` do not embed.
+pub fn MessageBuilder.suppress_embeds(move b: MessageBuilder) -> MessageBuilder {
+    b.flags = b.flags | MESSAGE_FLAG_SUPPRESS_EMBEDS
+    b
+}
+
+/// Sets `SUPPRESS_NOTIFICATIONS` (flag `4096`): send silently (no push/desktop notification).
+pub fn MessageBuilder.silent(move b: MessageBuilder) -> MessageBuilder {
+    b.flags = b.flags | MESSAGE_FLAG_SUPPRESS_NOTIFICATIONS
+    b
+}
+
+/// Sets the `allowed_mentions` object.
+pub fn MessageBuilder.allowed_mentions(move b: MessageBuilder, mentions: AllowedMentions) -> MessageBuilder {
+    b.allowed_mentions = .Some(mentions.clone())
+    b
+}
+
+/// Makes this message a reply: emits `message_reference` with `message_id` and
+/// `fail_if_not_exists`. `channel_id` is omitted, which Discord accepts for a same-channel reply.
+/// Whether the replied-to author is pinged is controlled by `allowed_mentions.replied_user`.
+pub fn MessageBuilder.reply(move b: MessageBuilder, message_id: str, fail_if_not_exists: bool = false) -> MessageBuilder {
+    b.reply_ref = .Some(discord.model.MessageReference {
+        message_id: .Some(message_id.clone()),
+        fail_if_not_exists: .Some(fail_if_not_exists),
+    })
+    b
+}
+
+/// Attaches a poll. `Poll.expiry`/`results`/`answer_id` are response-only and not sent; use
+/// `.poll_duration_hours(hours)` to set Discord's create-request `duration` (1-768, default 24).
+pub fn MessageBuilder.poll(move b: MessageBuilder, poll: discord.model.Poll) -> MessageBuilder {
+    b.poll = .Some(poll.clone())
+    b
+}
+
+/// Sets the poll `duration` in hours (1-768) for the attached poll.
+pub fn MessageBuilder.poll_duration_hours(move b: MessageBuilder, hours: u64) -> MessageBuilder {
+    b.poll_duration_hours = .Some(hours)
+    b
+}
+
+/// Queues one file upload.
+pub fn MessageBuilder.file(move b: MessageBuilder, move file: discord.rest.FileUpload) -> MessageBuilder {
+    b.uploads.push(move file)
+    b
+}
+
+/// Queues several file uploads.
+pub fn MessageBuilder.files(move b: MessageBuilder, move files: Vec<discord.rest.FileUpload>) -> MessageBuilder {
+    b.uploads.append_move(move files)
+    b
+}
+
+/// Returns a copy of the queued file uploads (use with `.build()` as `payload_json`).
+pub fn MessageBuilder.uploads(b: MessageBuilder) -> Vec<discord.rest.FileUpload> {
+    b.uploads.clone()
+}
+
+/// Sparse message payload JSON. `{}` when nothing is set. Includes `attachments` placeholders
+/// (`id` = upload index, `filename`, optional `description`, `is_spoiler`) when files are queued.
+pub fn MessageBuilder.build(b: MessageBuilder) -> str {
+    let w: std.json.Writer = std.json.Writer.new()
+    w.begin_object()
+    emit_message_fields(mut w, b, 0)
+    w.end_object()
+    w.finish()
+}
+
+/// Sends this message to `channel_id` (`POST /channels/{channel_id}/messages`) and decodes the
+/// created `discord.model.Message`. Uses multipart when files are queued, JSON otherwise.
+pub fn MessageBuilder.send(
+    b: MessageBuilder,
+    rest: discord.rest.RestClient,
+    channel_id: str,
+) -> discord.model.Message needs { http.Client, std.tasks.Tasks, std.sys.Random } fails { discord.rest.DiscordError } {
+    let path: str = "/channels/${channel_id}/messages"
+    let payload: str = b.build()
+    let uploads: Vec<discord.rest.FileUpload> = b.uploads()
+    if uploads.len() > 0 {
+        let resp: discord.rest.RestResponse = rest.request_multipart(.Post, path, payload, uploads)?
+        resp.json<discord.model.Message>()?
+    } else {
+        let resp: discord.rest.RestResponse = rest.request(.Post, path, .Some(payload))?
+        resp.json<discord.model.Message>()?
+    }
+}
+
+/// Sends a followup message for an interaction (`POST /webhooks/{application_id}/{token}?wait=true`)
+/// and decodes the created `discord.model.Message`. Uses multipart when files are queued, JSON
+/// otherwise. No `Authorization` header is sent (the interaction token authenticates the call).
+pub fn MessageBuilder.send_followup(
+    b: MessageBuilder,
+    rest: discord.rest.RestClient,
+    application_id: str,
+    interaction_token: str,
+) -> discord.model.Message needs { http.Client, std.tasks.Tasks, std.sys.Random } fails { discord.rest.DiscordError } {
+    let resp: discord.rest.RestResponse = rest.followup_message(application_id, interaction_token, b)?
+    resp.json<discord.model.Message>()?
+}
+
+// ---------------------------------------------------------------------------------------------
+// Application commands
+// ---------------------------------------------------------------------------------------------
+
+/// Builds a `discord.model.CommandChoice` with a string value.
+pub fn command_choice(name: str, value: str) -> discord.model.CommandChoice {
+    discord.model.CommandChoice { name: name.clone(), value: std.json.Value.Str { value: value.clone() } }
+}
+
+/// Builds a `discord.model.CommandChoice` with an integer value (emitted as a JSON number).
+pub fn command_int_choice(name: str, value: i64) -> discord.model.CommandChoice {
+    discord.model.CommandChoice { name: name.clone(), value: std.json.Value.from_i64(value) }
+}
+
+/// Builds a `discord.model.CommandChoice` with a floating-point value (for `NUMBER` options).
+pub fn command_number_choice(name: str, value: f64) -> discord.model.CommandChoice {
+    discord.model.CommandChoice { name: name.clone(), value: std.json.Value.from_f64(value) }
+}
+
+/// Fluent builder for `discord.model.CommandOption`; `.build()` returns the model value for
+/// `CommandBuilder.option(...)` or `CommandOptionBuilder.option(...)`.
+///
+/// `description` defaults to `""`; Discord requires a 1-100 character description, so pass one to
+/// the constructor (or `.description(...)`). `required`/`autocomplete` are omitted from JSON when
+/// false. Choices are emitted as `{name, value}` with `value` encoded as a JSON string, integer,
+/// or number matching the helper that created it.
+pub struct CommandOptionBuilder {
+    priv kind: u64
+    priv name: str
+    priv name_localizations: Map<str, str> = Map.new()
+    priv description: str = ""
+    priv description_localizations: Map<str, str> = Map.new()
+    priv required: Option<bool> = .None
+    priv autocomplete: Option<bool> = .None
+    priv options: Vec<discord.model.CommandOption> = []
+    priv choices: Vec<discord.model.CommandChoice> = []
+    priv channel_types: Vec<u64> = []
+    priv min_value: Option<f64> = .None
+    priv max_value: Option<f64> = .None
+    priv min_length: Option<u64> = .None
+    priv max_length: Option<u64> = .None
+}
+
+priv fn option_builder(kind: u64, name: str, description: str) -> CommandOptionBuilder {
+    CommandOptionBuilder { kind, name: name.clone(), description: description.clone() }
+}
+
+/// Subcommand option (`type: 1`); attach nested options with `.option(...)`/`.options(...)`.
+pub fn subcommand_option(name: str, description: str = "") -> CommandOptionBuilder {
+    option_builder(OPTION_SUB_COMMAND, name, description)
+}
+
+/// Subcommand group option (`type: 2`); attach subcommands with `.option(...)`.
+pub fn subcommand_group_option(name: str, description: str = "") -> CommandOptionBuilder {
+    option_builder(OPTION_SUB_COMMAND_GROUP, name, description)
+}
+
+/// String option (`type: 3`); supports `.choice`/`.choices`, `.min_length`/`.max_length`,
+/// `.required`, `.autocomplete`.
+pub fn string_option(name: str, description: str = "") -> CommandOptionBuilder {
+    option_builder(OPTION_STRING, name, description)
+}
+
+/// Integer option (`type: 4`); supports `.int_choice` and `.min`/`.max` (whole values emit as
+/// JSON integers).
+pub fn integer_option(name: str, description: str = "") -> CommandOptionBuilder {
+    option_builder(OPTION_INTEGER, name, description)
+}
+
+/// Boolean option (`type: 5`).
+pub fn boolean_option(name: str, description: str = "") -> CommandOptionBuilder {
+    option_builder(OPTION_BOOLEAN, name, description)
+}
+
+/// User option (`type: 6`).
+pub fn user_option(name: str, description: str = "") -> CommandOptionBuilder {
+    option_builder(OPTION_USER, name, description)
+}
+
+/// Channel option (`type: 7`); restrict with `.channel_types([...])`.
+pub fn channel_option(name: str, description: str = "") -> CommandOptionBuilder {
+    option_builder(OPTION_CHANNEL, name, description)
+}
+
+/// Role option (`type: 8`).
+pub fn role_option(name: str, description: str = "") -> CommandOptionBuilder {
+    option_builder(OPTION_ROLE, name, description)
+}
+
+/// Mentionable (user or role) option (`type: 9`).
+pub fn mentionable_option(name: str, description: str = "") -> CommandOptionBuilder {
+    option_builder(OPTION_MENTIONABLE, name, description)
+}
+
+/// Number (floating-point) option (`type: 10`); supports `.number_choice` and `.min`/`.max`.
+pub fn number_option(name: str, description: str = "") -> CommandOptionBuilder {
+    option_builder(OPTION_NUMBER, name, description)
+}
+
+/// Attachment option (`type: 11`).
+pub fn attachment_option(name: str, description: str = "") -> CommandOptionBuilder {
+    option_builder(OPTION_ATTACHMENT, name, description)
+}
+
+pub fn CommandOptionBuilder.description(move b: CommandOptionBuilder, description: str) -> CommandOptionBuilder {
+    b.description = description.clone()
+    b
+}
+
+/// Adds a localized option name (`name_localizations[locale] = value`).
+pub fn CommandOptionBuilder.name_localization(move b: CommandOptionBuilder, locale: str, value: str) -> CommandOptionBuilder {
+    b.name_localizations.insert(locale.clone(), value.clone())
+    b
+}
+
+pub fn CommandOptionBuilder.description_localization(move b: CommandOptionBuilder, locale: str, value: str) -> CommandOptionBuilder {
+    b.description_localizations.insert(locale.clone(), value.clone())
+    b
+}
+
+/// Marks the option required (`required: true` in JSON). Defaults to `true` when called bare.
+pub fn CommandOptionBuilder.required(move b: CommandOptionBuilder, required: bool = true) -> CommandOptionBuilder {
+    b.required = .Some(required)
+    b
+}
+
+/// Enables autocomplete (`autocomplete: true` in JSON). Defaults to `true` when called bare.
+/// Discord forbids combining autocomplete with choices.
+pub fn CommandOptionBuilder.autocomplete(move b: CommandOptionBuilder, enabled: bool = true) -> CommandOptionBuilder {
+    b.autocomplete = .Some(enabled)
+    b
+}
+
+/// Appends a string choice.
+pub fn CommandOptionBuilder.choice(move b: CommandOptionBuilder, name: str, value: str) -> CommandOptionBuilder {
+    b.choices.push(command_choice(name, value))
+    b
+}
+
+/// Appends an integer choice (JSON number, no quotes).
+pub fn CommandOptionBuilder.int_choice(move b: CommandOptionBuilder, name: str, value: i64) -> CommandOptionBuilder {
+    b.choices.push(command_int_choice(name, value))
+    b
+}
+
+/// Appends a floating-point choice (JSON number, no quotes).
+pub fn CommandOptionBuilder.number_choice(move b: CommandOptionBuilder, name: str, value: f64) -> CommandOptionBuilder {
+    b.choices.push(command_number_choice(name, value))
+    b
+}
+
+/// Appends pre-built choices (see [[command_choice]], [[command_int_choice]],
+/// [[command_number_choice]]).
+pub fn CommandOptionBuilder.choices(move b: CommandOptionBuilder, choices: Vec<discord.model.CommandChoice>) -> CommandOptionBuilder {
+    b.choices.append_cloned(choices)
+    b
+}
+
+/// Minimum value for `INTEGER`/`NUMBER` options. Whole values serialize as integers.
+pub fn CommandOptionBuilder.min_value(move b: CommandOptionBuilder, value: f64) -> CommandOptionBuilder {
+    b.min_value = .Some(value)
+    b
+}
+
+/// Maximum value for `INTEGER`/`NUMBER` options. Whole values serialize as integers.
+pub fn CommandOptionBuilder.max_value(move b: CommandOptionBuilder, value: f64) -> CommandOptionBuilder {
+    b.max_value = .Some(value)
+    b
+}
+
+/// Alias of [[CommandOptionBuilder.min_value]].
+pub fn CommandOptionBuilder.min(move b: CommandOptionBuilder, value: f64) -> CommandOptionBuilder {
+    b.min_value = .Some(value)
+    b
+}
+
+/// Alias of [[CommandOptionBuilder.max_value]].
+pub fn CommandOptionBuilder.max(move b: CommandOptionBuilder, value: f64) -> CommandOptionBuilder {
+    b.max_value = .Some(value)
+    b
+}
+
+/// Minimum length for `STRING` options (0-6000).
+pub fn CommandOptionBuilder.min_length(move b: CommandOptionBuilder, min_length: u64) -> CommandOptionBuilder {
+    b.min_length = .Some(min_length)
+    b
+}
+
+/// Maximum length for `STRING` options (1-6000).
+pub fn CommandOptionBuilder.max_length(move b: CommandOptionBuilder, max_length: u64) -> CommandOptionBuilder {
+    b.max_length = .Some(max_length)
+    b
+}
+
+/// Channel types allowed for `CHANNEL` options; replaces any previous list.
+pub fn CommandOptionBuilder.channel_types(move b: CommandOptionBuilder, types: Vec<u64>) -> CommandOptionBuilder {
+    b.channel_types = types.clone()
+    b
+}
+
+/// Appends one nested option (for `SUB_COMMAND`/`SUB_COMMAND_GROUP`).
+pub fn CommandOptionBuilder.option(move b: CommandOptionBuilder, option: discord.model.CommandOption) -> CommandOptionBuilder {
+    b.options.push(option.clone())
+    b
+}
+
+/// Appends nested options (for `SUB_COMMAND`/`SUB_COMMAND_GROUP`).
+pub fn CommandOptionBuilder.options(move b: CommandOptionBuilder, options: Vec<discord.model.CommandOption>) -> CommandOptionBuilder {
+    b.options.append_cloned(options)
+    b
+}
+
+/// Converts the builder into a `discord.model.CommandOption` (builder stays usable; fields cloned).
+pub fn CommandOptionBuilder.build(b: CommandOptionBuilder) -> discord.model.CommandOption {
+    discord.model.CommandOption {
+        kind: b.kind,
+        name: b.name.clone(),
+        name_localizations: if b.name_localizations.len() > 0 { .Some(b.name_localizations.clone()) } else { .None },
+        description: b.description.clone(),
+        description_localizations: if b.description_localizations.len() > 0 { .Some(b.description_localizations.clone()) } else { .None },
+        required: b.required ?? false,
+        autocomplete: b.autocomplete ?? false,
+        options: b.options.clone(),
+        choices: b.choices.clone(),
+        channel_types: b.channel_types.clone(),
+        min_value: b.min_value,
+        max_value: b.max_value,
+        min_length: b.min_length,
+        max_length: b.max_length,
+    }
+}
+
+priv fn emit_command_choice(mut w: std.json.Writer, c: discord.model.CommandChoice) {
+    w.begin_object()
+    w.field_str("name", c.name)
+    if c.name_localizations.len() > 0 {
+        w.key("name_localizations")
+        emit_locale_map(mut w, c.name_localizations)
+    }
+    w.key("value")
+    w.value(c.value)
+    w.end_object()
+}
+
+priv fn emit_command_option(mut w: std.json.Writer, o: discord.model.CommandOption) {
+    w.begin_object()
+    w.field_u64("type", o.kind)
+    w.field_str("name", o.name)
+    match o.name_localizations {
+        .Some(m) => {
+            if m.len() > 0 {
+                w.key("name_localizations")
+                emit_locale_map(mut w, m)
+            }
+        },
+        .None => (),
+    }
+    if o.description.len() > 0 { w.field_str("description", o.description) }
+    match o.description_localizations {
+        .Some(m) => {
+            if m.len() > 0 {
+                w.key("description_localizations")
+                emit_locale_map(mut w, m)
+            }
+        },
+        .None => (),
+    }
+    if o.required { w.field_bool("required", true) }
+    if o.autocomplete { w.field_bool("autocomplete", true) }
+    if o.options.len() > 0 {
+        w.key("options")
+        w.begin_array()
+        for child in o.options {
+            emit_command_option(mut w, child)
+        }
+        w.end_array()
+    }
+    if o.choices.len() > 0 {
+        w.key("choices")
+        w.begin_array()
+        for c in o.choices {
+            emit_command_choice(mut w, c)
+        }
+        w.end_array()
+    }
+    if o.channel_types.len() > 0 {
+        w.key("channel_types")
+        emit_u64_list(mut w, o.channel_types)
+    }
+    match o.min_value {
+        .Some(v) => { emit_number_field(mut w, "min_value", v) },
+        .None => (),
+    }
+    match o.max_value {
+        .Some(v) => { emit_number_field(mut w, "max_value", v) },
+        .None => (),
+    }
+    match o.min_length {
+        .Some(v) => { w.field_u64("min_length", v) },
+        .None => (),
+    }
+    match o.max_length {
+        .Some(v) => { w.field_u64("max_length", v) },
+        .None => (),
+    }
+    w.end_object()
+}
+
+/// Sparse JSON for one application command option (same shape `CommandBuilder.build()` uses).
+pub fn command_option_to_json(o: discord.model.CommandOption) -> str {
+    let w: std.json.Writer = std.json.Writer.new()
+    emit_command_option(mut w, o)
+    w.finish()
+}
+
+/// Fluent builder for an application command registration payload
+/// (`POST /applications/{app}/commands`).
+///
+/// `.build()` emits sparse JSON: `type` and `name` always; `description` only when non-empty;
+/// localizations, options, contexts, integration types only when non-empty; optional booleans and
+/// `default_member_permissions` only when set. For `USER`/`MESSAGE` context-menu commands call
+/// `CommandBuilder.new(name, "").kind(COMMAND_USER)` (or `COMMAND_MESSAGE`) so no `description`
+/// key is emitted. `.dm_permission` is deprecated by Discord in favor of `.contexts`.
+pub struct CommandBuilder {
+    priv name: str
+    priv description: str = ""
+    priv kind: u64 = COMMAND_CHAT_INPUT
+    priv options: Vec<discord.model.CommandOption> = []
+    priv default_member_permissions: Option<str> = .None
+    priv dm_permission: Option<bool> = .None
+    priv nsfw: Option<bool> = .None
+    priv contexts: Vec<u64> = []
+    priv integration_types: Vec<u64> = []
+    priv name_localizations: Map<str, str> = Map.new()
+    priv description_localizations: Map<str, str> = Map.new()
+}
+
+pub fn CommandBuilder.new(name: str, description: str) -> CommandBuilder {
+    CommandBuilder { name: name.clone(), description: description.clone() }
+}
+
+/// Sets the command type: `COMMAND_CHAT_INPUT` (1, slash command), `COMMAND_USER` (2, user
+/// context menu), or `COMMAND_MESSAGE` (3, message context menu).
+pub fn CommandBuilder.kind(move b: CommandBuilder, kind: u64) -> CommandBuilder {
+    b.kind = kind
+    b
+}
+
+/// Appends one option built with `CommandOptionBuilder.build()` or a model literal.
+pub fn CommandBuilder.option(move b: CommandBuilder, option: discord.model.CommandOption) -> CommandBuilder {
+    b.options.push(option.clone())
+    b
+}
+
+/// Appends options built with `CommandOptionBuilder.build()`.
+pub fn CommandBuilder.options(move b: CommandBuilder, options: Vec<discord.model.CommandOption>) -> CommandBuilder {
+    b.options.append_cloned(options)
+    b
+}
+
+/// Sets `default_member_permissions` (permission bitfield as a decimal string; e.g. `"0"` disables
+/// the command for everyone except admins). An empty string clears it.
+pub fn CommandBuilder.default_member_permissions(move b: CommandBuilder, permissions: str) -> CommandBuilder {
+    b.default_member_permissions = opt_str(permissions)
+    b
+}
+
+/// Sets `dm_permission` (deprecated by Discord; prefer `.contexts`).
+pub fn CommandBuilder.dm_permission(move b: CommandBuilder, allowed: bool) -> CommandBuilder {
+    b.dm_permission = .Some(allowed)
+    b
+}
+
+/// Sets `nsfw` (age-restricted command).
+pub fn CommandBuilder.nsfw(move b: CommandBuilder, nsfw: bool) -> CommandBuilder {
+    b.nsfw = .Some(nsfw)
+    b
+}
+
+/// Sets interaction contexts (`CONTEXT_GUILD`, `CONTEXT_BOT_DM`, `CONTEXT_PRIVATE_CHANNEL`).
+/// An empty list clears the field (omitted from JSON).
+pub fn CommandBuilder.contexts(move b: CommandBuilder, contexts: Vec<u64>) -> CommandBuilder {
+    b.contexts = contexts.clone()
+    b
+}
+
+/// Sets installation contexts (`INTEGRATION_GUILD_INSTALL`, `INTEGRATION_USER_INSTALL`).
+/// An empty list clears the field (omitted from JSON).
+pub fn CommandBuilder.integration_types(move b: CommandBuilder, types: Vec<u64>) -> CommandBuilder {
+    b.integration_types = types.clone()
+    b
+}
+
+/// Adds one `name_localizations` entry (locale code -> localized name).
+pub fn CommandBuilder.name_localization(move b: CommandBuilder, locale: str, value: str) -> CommandBuilder {
+    b.name_localizations.insert(locale.clone(), value.clone())
+    b
+}
+
+/// Adds one `description_localizations` entry (locale code -> localized description).
+pub fn CommandBuilder.description_localization(move b: CommandBuilder, locale: str, value: str) -> CommandBuilder {
+    b.description_localizations.insert(locale.clone(), value.clone())
+    b
+}
+
+/// Sparse command registration JSON.
+pub fn CommandBuilder.build(b: CommandBuilder) -> str {
+    let w: std.json.Writer = std.json.Writer.new()
+    w.begin_object()
+    w.field_u64("type", b.kind)
+    w.field_str("name", b.name)
+    if b.description.len() > 0 { w.field_str("description", b.description) }
+    if b.name_localizations.len() > 0 {
+        w.key("name_localizations")
+        emit_locale_map(mut w, b.name_localizations)
+    }
+    if b.description_localizations.len() > 0 {
+        w.key("description_localizations")
+        emit_locale_map(mut w, b.description_localizations)
+    }
+    if b.options.len() > 0 {
+        w.key("options")
+        w.begin_array()
+        for o in b.options {
+            emit_command_option(mut w, o)
+        }
+        w.end_array()
+    }
+    match b.default_member_permissions {
+        .Some(v) => { if v.len() > 0 { w.field_str("default_member_permissions", v) } },
+        .None => (),
+    }
+    match b.dm_permission {
+        .Some(v) => { w.field_bool("dm_permission", v) },
+        .None => (),
+    }
+    match b.nsfw {
+        .Some(v) => { w.field_bool("nsfw", v) },
+        .None => (),
+    }
+    if b.contexts.len() > 0 {
+        w.key("contexts")
+        emit_u64_list(mut w, b.contexts)
+    }
+    if b.integration_types.len() > 0 {
+        w.key("integration_types")
+        emit_u64_list(mut w, b.integration_types)
+    }
+    w.end_object()
+    w.finish()
+}
+
+// ---------------------------------------------------------------------------------------------
+// Interaction response helpers
+// ---------------------------------------------------------------------------------------------
+
+/// Interaction callback payload for `PONG` (type `1`): `{"type":1}`.
+/// Reply with this to a Discord `PING` verification (interaction type 1 / webhook ping).
+pub fn pong() -> str {
+    "{\"type\":1}"
+}
+
+/// Interaction callback payload for a message response (type `4`):
+/// `{"type":4,"data":{...message fields...}}`.
+///
+/// `ephemeral = true` ORs `MESSAGE_FLAG_EPHEMERAL` (64) into the message's `flags`, so it combines
+/// with `.suppress_embeds()` / `.silent()` on the builder. Send it with
+/// `RestClient.interaction_callback(id, token, payload, ...)`.
+pub fn message_callback(msg: MessageBuilder, ephemeral: bool = false) -> str {
+    let extra: u64 = if ephemeral { MESSAGE_FLAG_EPHEMERAL } else { 0 }
+    let w: std.json.Writer = std.json.Writer.new()
+    w.begin_object()
+    w.field_u64("type", CALLBACK_MESSAGE)
+    w.key("data")
+    w.begin_object()
+    emit_message_fields(mut w, msg, extra)
+    w.end_object()
+    w.end_object()
+    w.finish()
+}
+
+/// Interaction callback payload for a deferred message response (type `5`):
+/// `{"type":5}`, or `{"type":5,"data":{"flags":64}}` when `ephemeral` is true.
+/// Follow up later with `RestClient.followup_message` / `MessageBuilder.send_followup` or
+/// `RestClient.edit_original_interaction_response`.
+pub fn defer_callback(ephemeral: bool = false) -> str {
+    if ephemeral {
+        "{\"type\":5,\"data\":{\"flags\":64}}"
+    } else {
+        "{\"type\":5}"
+    }
+}
+
+/// Interaction callback payload for acknowledging a component/modal update without changing the
+/// message (type `6`): `{"type":6}`.
+pub fn defer_update_callback() -> str {
+    "{\"type\":6}"
+}
+
+/// Interaction callback payload that edits the message a component came from (type `7`):
+/// `{"type":7,"data":{...message fields...}}`. Message flags set on the builder are kept;
+/// files queued on the builder are not sent by this JSON-only helper.
+pub fn update_message_callback(msg: MessageBuilder) -> str {
+    let w: std.json.Writer = std.json.Writer.new()
+    w.begin_object()
+    w.field_u64("type", CALLBACK_UPDATE_MESSAGE)
+    w.key("data")
+    w.begin_object()
+    emit_message_fields(mut w, msg, 0)
+    w.end_object()
+    w.end_object()
+    w.finish()
+}
+
+/// Interaction callback payload for autocomplete results (type `8`):
+/// `{"type":8,"data":{"choices":[{"name":...,"value":...}, ...]}}`.
+/// Choice values keep their JSON type (string, integer, or number).
+pub fn autocomplete_callback(choices: Vec<discord.model.CommandChoice>) -> str {
+    let w: std.json.Writer = std.json.Writer.new()
+    w.begin_object()
+    w.field_u64("type", CALLBACK_AUTOCOMPLETE)
+    w.key("data")
+    w.begin_object()
+    w.key("choices")
+    w.begin_array()
+    for c in choices {
+        emit_command_choice(mut w, c)
+    }
+    w.end_array()
+    w.end_object()
+    w.end_object()
+    w.finish()
+}
+
+/// Interaction callback payload that opens a modal (type `9`):
+/// `{"type":9,"data":{"custom_id":...,"title":...,"components":[...]}}`.
+pub fn modal_callback(modal: ModalBuilder) -> str {
+    let w: std.json.Writer = std.json.Writer.new()
+    w.begin_object()
+    w.field_u64("type", CALLBACK_MODAL)
+    w.key("data")
+    w.begin_object()
+    w.field_str("custom_id", modal.custom_id)
+    w.field_str("title", modal.title)
+    w.key("components")
+    emit_component_list(mut w, modal.components)
+    w.end_object()
+    w.end_object()
+    w.finish()
+}

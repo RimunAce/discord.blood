@@ -1,0 +1,9 @@
+Package {
+    name: "echo_bot"
+    version: "0.1.0"
+    entry: "echo_bot.main"
+    caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio]
+    deps: [
+        Dep { name: "discord", caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+    ]
+}

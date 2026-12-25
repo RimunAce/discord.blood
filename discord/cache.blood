@@ -1,0 +1,280 @@
+/// Optional bounded in-memory cache fed by `discord.gateway.GatewayEvent` values.
+namespace discord.cache
+
+pub struct CacheConfig {
+    /// Maximum cached messages; 0 disables message caching.
+    pub max_messages: u64 = 1000
+    /// Maximum cached users; 0 means unlimited. New users past the cap are ignored.
+    pub max_users: u64 = 10_000
+    /// Cache users found in MESSAGE_CREATE/MEMBER events even outside GUILD_CREATE.
+    pub cache_message_authors: bool = true
+}
+
+pub struct Cache {
+    users: Map<str, discord.model.User>,
+    guilds: Map<str, discord.model.Guild>,
+    channels: Map<str, discord.model.Channel>,
+    members: Map<str, discord.model.GuildMember>,
+    messages: Map<str, discord.model.Message>,
+    message_order: Vec<str>,
+    config: CacheConfig,
+}
+
+pub fn Cache.new(config: CacheConfig = CacheConfig {}) -> Cache {
+    Cache {
+        users: Map.new(),
+        guilds: Map.new(),
+        channels: Map.new(),
+        members: Map.new(),
+        messages: Map.new(),
+        message_order: [],
+        config: config.clone(),
+    }
+}
+
+pub fn Cache.clear(mut c: Cache) {
+    c.users.clear()
+    c.guilds.clear()
+    c.channels.clear()
+    c.members.clear()
+    c.messages.clear()
+    c.message_order.clear()
+}
+
+pub fn Cache.user(c: Cache, id: str) -> Option<discord.model.User> { c.users.lookup(id) }
+pub fn Cache.guild(c: Cache, id: str) -> Option<discord.model.Guild> { c.guilds.lookup(id) }
+pub fn Cache.channel(c: Cache, id: str) -> Option<discord.model.Channel> { c.channels.lookup(id) }
+pub fn Cache.message(c: Cache, id: str) -> Option<discord.model.Message> { c.messages.lookup(id) }
+pub fn Cache.member(c: Cache, guild_id: str, user_id: str) -> Option<discord.model.GuildMember> {
+    c.members.lookup(member_key(guild_id, user_id))
+}
+
+pub fn Cache.user_count(c: Cache) -> u64 { c.users.len() }
+pub fn Cache.guild_count(c: Cache) -> u64 { c.guilds.len() }
+pub fn Cache.channel_count(c: Cache) -> u64 { c.channels.len() }
+pub fn Cache.member_count(c: Cache) -> u64 { c.members.len() }
+pub fn Cache.message_count(c: Cache) -> u64 { c.messages.len() }
+
+/// Cached channels whose `guild_id` matches (owned copies).
+pub fn Cache.channels_of_guild(c: Cache, guild_id: str) -> Vec<discord.model.Channel> {
+    let out: Vec<discord.model.Channel> = []
+    let keys: Vec<str> = clone_vec_str(c.channels.keys_view())
+    for key in keys {
+        if c.channels.lookup(key) is .Some(ch) {
+            if ch.guild_id is .Some(gid) && gid == guild_id { out.push(ch) }
+        }
+    }
+    out
+}
+
+priv fn clone_vec_str(xs: [str]) -> Vec<str> {
+    let out: Vec<str> = []
+    for i in 0..xs.len() { out.push(xs[i].clone()) }
+    out
+}
+
+/// Cached guild members (owned copies), optionally filtered by a username substring.
+pub fn Cache.members_of_guild(c: Cache, guild_id: str, query: str = "") -> Vec<discord.model.GuildMember> {
+    let out: Vec<discord.model.GuildMember> = []
+    let prefix: str = "$guild_id:"
+    let keys: Vec<str> = clone_vec_str(c.members.keys_view())
+    for key in keys {
+        if key.starts_with(prefix) {
+            if c.members.lookup(key.clone()) is .Some(m) {
+                if query.len() == 0 {
+                    out.push(m)
+                } else if m.user is .Some(u) && u.username.contains(query) {
+                    out.push(m)
+                }
+            }
+        }
+    }
+    out
+}
+
+priv fn member_key(guild_id: str, user_id: str) -> str {
+    "$guild_id:$user_id"
+}
+
+priv fn put_user(mut c: Cache, user: discord.model.User) {
+    if user.id.len() == 0 { return }
+    if !c.users.contains(user.id) && c.config.max_users > 0u64 && c.users.len() >= c.config.max_users { return }
+    c.users.insert(user.id.clone(), user.clone())
+}
+
+priv fn put_channel(mut c: Cache, channel: discord.model.Channel) {
+    if channel.id.len() == 0 { return }
+    c.channels.insert(channel.id.clone(), channel.clone())
+}
+
+priv fn put_member(mut c: Cache, guild_id: str, member: discord.model.GuildMember) {
+    if member.user is .Some(u) {
+        let uid: str = u.id.clone()
+        if c.config.cache_message_authors { put_user(mut c, u.clone()) }
+        if uid.len() > 0 && guild_id.len() > 0 {
+            c.members.insert(member_key(guild_id, uid), member.clone())
+        }
+    }
+}
+
+priv fn trim_messages(mut c: Cache) {
+    while c.messages.len() > c.config.max_messages && c.message_order.len() > 0u64 {
+        let oldest: str = c.message_order[0].clone()
+        let popped: Option<str> = try { .Some(c.message_order.remove(0)?) } catch { std.NotFound { .. } => .None }
+        if popped is .Some(_) { let _ = c.messages.remove(oldest) }
+    }
+    if c.message_order.len() > c.config.max_messages * 2u64 + 64u64 {
+        let kept: Vec<str> = []
+        for i in 0..c.message_order.len() {
+            let id: str = c.message_order[i].clone()
+            if c.messages.contains(id.clone()) { kept.push(id) }
+        }
+        c.message_order = kept
+    }
+}
+
+priv fn put_message(mut c: Cache, message: discord.model.Message) {
+    if c.config.max_messages == 0u64 || message.id.len() == 0 { return }
+    if c.config.cache_message_authors { put_user(mut c, message.author.clone()) }
+    let is_new: bool = !c.messages.contains(message.id)
+    let id: str = message.id.clone()
+    c.messages.insert(id.clone(), message.clone())
+    if is_new {
+        c.message_order.push(id)
+        trim_messages(mut c)
+    }
+}
+
+priv fn drop_messages_in_channel(mut c: Cache, channel_id: str) {
+    let drop_ids: Vec<str> = []
+    let keys: Vec<str> = clone_vec_str(c.messages.keys_view())
+    for id in keys {
+        if c.messages.lookup(id.clone()) is .Some(m) && m.channel_id == channel_id {
+            drop_ids.push(id.clone())
+        }
+    }
+    for id in drop_ids { let _ = c.messages.remove(id) }
+}
+
+priv fn drop_channel_and_messages(mut c: Cache, channel_id: str) {
+    let _ = c.channels.remove(channel_id.clone())
+    drop_messages_in_channel(mut c, channel_id)
+}
+
+priv fn drop_guild(mut c: Cache, guild_id: str) {
+    let _ = c.guilds.remove(guild_id.clone())
+    let drop_channels: Vec<str> = []
+    let keys: Vec<str> = clone_vec_str(c.channels.keys_view())
+    for key in keys {
+        if c.channels.lookup(key.clone()) is .Some(ch) && ch.guild_id is .Some(gid) && gid == guild_id {
+            drop_channels.push(key.clone())
+        }
+    }
+    for ch_id in drop_channels {
+        drop_channel_and_messages(mut c, ch_id)
+    }
+    let drop_members: Vec<str> = []
+    let prefix: str = "$guild_id:"
+    let member_keys: Vec<str> = clone_vec_str(c.members.keys_view())
+    for key in member_keys {
+        if key.starts_with(prefix) { drop_members.push(key.clone()) }
+    }
+    for key in drop_members { let _ = c.members.remove(key) }
+}
+
+priv fn update_guild_role(mut c: Cache, guild_id: str, role: discord.model.Role, remove: bool) {
+    if c.guilds.lookup(guild_id.clone()) is .Some(g) {
+        let gid: str = g.id.clone()
+        let roles: Vec<discord.model.Role> = []
+        let placed: bool = false
+        for r in g.roles {
+            if r.id == role.id {
+                if remove { continue }
+                roles.push(role.clone())
+                placed = true
+            } else {
+                roles.push(r.clone())
+            }
+        }
+        let new_roles: Vec<discord.model.Role> = roles
+        if !placed && !remove { new_roles.push(role.clone()) }
+        let updated: discord.model.Guild = discord.model.Guild { roles: new_roles, ..g.clone() }
+        c.guilds.insert(gid, updated)
+    }
+}
+
+/// Applies one dispatch event to the cache. Unknown/unrelated events are ignored.
+/// Read-only borrow: the caller keeps the event for logging or handlers.
+pub fn Cache.apply(mut c: Cache, event: discord.gateway.GatewayEvent) {
+    match event {
+        .Ready(ready) => {
+            if c.config.cache_message_authors { put_user(mut c, ready.user.clone()) }
+        },
+        .GuildCreate(g) => {
+            c.guilds.insert(g.id.clone(), g.clone())
+            for ch in g.channels { put_channel(mut c, ch.clone()) }
+            for th in g.threads { put_channel(mut c, th.clone()) }
+            for member in g.members { put_member(mut c, g.id, member.clone()) }
+            for p in g.presences {
+                if p.user is .Some(u) { put_user(mut c, u.clone()) }
+            }
+            // Guild member presences also carry user records.
+            for m in g.members {
+                if m.user is .Some(u) { put_user(mut c, u.clone()) }
+            }
+        },
+        .GuildUpdate(g) => {
+            if c.guilds.contains(g.id) { c.guilds.insert(g.id.clone(), g.clone()) }
+        },
+        .GuildDelete(g) => { drop_guild(mut c, g.id.clone()) },
+        .ChannelCreate(ch) | .ChannelUpdate(ch) => { put_channel(mut c, ch.clone()) },
+        .ChannelDelete(ch) => { drop_channel_and_messages(mut c, ch.id.clone()) },
+        .ThreadCreate(th) | .ThreadUpdate(th) => { put_channel(mut c, th.clone()) },
+        .ThreadDelete(th) => { drop_channel_and_messages(mut c, th.id.clone()) },
+        .GuildMemberAdd(m) => {
+            if m.guild_id is .Some(gid) { put_member(mut c, gid, m.clone()) }
+        },
+        .GuildMemberUpdate(m) => {
+            if m.guild_id is .Some(gid) { put_member(mut c, gid, m.clone()) }
+        },
+        .GuildMemberRemove(e) => {
+            put_user(mut c, e.user.clone())
+            let _ = c.members.remove(member_key(e.guild_id, e.user.id))
+        },
+        .GuildMembersChunk(chunk) => {
+            for member in chunk.members { put_member(mut c, chunk.guild_id, member.clone()) }
+        },
+        .GuildRoleCreate(e) | .GuildRoleUpdate(e) => { update_guild_role(mut c, e.guild_id, e.role.clone(), false) },
+        .GuildRoleDelete(e) => {
+            if c.guilds.lookup(e.guild_id) is .Some(g) {
+                let roles: Vec<discord.model.Role> = []
+                for r in g.roles { if r.id != e.role_id { roles.push(r.clone()) } }
+                let updated: discord.model.Guild = discord.model.Guild { roles, ..g }
+                c.guilds.insert(e.guild_id.clone(), updated)
+            }
+        },
+        .MessageCreate(m) => { put_message(mut c, m.clone()) },
+        .MessageUpdate(m) => { put_message(mut c, m.clone()) },
+        .MessageDelete(e) => { let _ = c.messages.remove(e.id.clone()) },
+        .MessageDeleteBulk(e) => {
+            for id in e.ids { let _ = c.messages.remove(id.clone()) }
+        },
+        .UserUpdate(u) => { put_user(mut c, u.clone()) },
+        .GuildBanAdd(e) => {
+            let _ = c.members.remove(member_key(e.guild_id, e.user.id))
+        },
+        .GuildEmojisUpdate(e) => {
+            if c.guilds.lookup(e.guild_id) is .Some(g) {
+                let updated: discord.model.Guild = discord.model.Guild { emojis: e.emojis.clone(), ..g }
+                c.guilds.insert(e.guild_id.clone(), updated)
+            }
+        },
+        .GuildStickersUpdate(e) => {
+            if c.guilds.lookup(e.guild_id) is .Some(g) {
+                let updated: discord.model.Guild = discord.model.Guild { stickers: e.stickers.clone(), ..g }
+                c.guilds.insert(e.guild_id.clone(), updated)
+            }
+        },
+        _ => (),
+    }
+}

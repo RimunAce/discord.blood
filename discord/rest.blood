@@ -1,0 +1,663 @@
+/// Discord REST transport: authentication, JSON/body handling, error mapping,
+/// reactive 429 retry, audit-log reasons, and multipart file uploads.
+namespace discord.rest
+
+pub const API_VERSION: str = "v10"
+pub const API_BASE: str = "https://discord.com/api/v10"
+pub const CDN_BASE: str = "https://cdn.discordapp.com"
+pub const DEFAULT_USER_AGENT: str = "DiscordBot (https://blood-lang.org, 0.1.0)"
+pub const MAX_RETRIES_DEFAULT: u64 = 3
+
+/// How `RestClient.request` authenticates. `Public` skips the Authorization header.
+@derive(Copy, std.Eq, std.Show)
+pub enum AuthMode {
+    Bot,
+    Bearer,
+    Public,
+}
+
+/// Discord's JSON API error body (`{"code": ..., "message": ..., "errors": ...}`).
+@derive(std.Eq)
+pub struct ApiError {
+    pub code: u64 = 0
+    pub message: str = ""
+    pub errors: Option<std.json.Value> = .None
+}
+
+/// Every failure surfaced by this package's REST helpers and builders.
+@derive(std.Eq)
+pub enum DiscordError {
+    Transport { detail: str },
+    Api {
+        status: u16
+        error: ApiError
+        retry_after_ms: Option<u64> = .None
+        global: bool = false
+    },
+    Decode { detail: str },
+    InvalidInput { detail: str },
+    Cancelled,
+    Internal { detail: str },
+}
+
+impl std.Show for DiscordError {
+    fn show(x: Self, mut s: str) {
+        match x {
+            DiscordError.Transport { detail } => { s.push("discord transport: "); s.push(detail) },
+            DiscordError.Api { status, error, .. } => {
+                s.push("discord api status $status")
+                if error.code != 0 { s.push(" (code ${error.code})") }
+                if error.message.len() > 0 { s.push(": "); s.push(error.message) }
+            },
+            DiscordError.Decode { detail } => { s.push("discord decode: "); s.push(detail) },
+            DiscordError.InvalidInput { detail } => { s.push("discord invalid input: "); s.push(detail) },
+            DiscordError.Cancelled => s.push("discord request cancelled"),
+            DiscordError.Internal { detail } => { s.push("discord internal: "); s.push(detail) },
+        }
+    }
+}
+
+/// Buffered Discord response plus rate-limit metadata.
+pub struct RestResponse {
+    pub status: u16
+    pub body: str
+    pub bucket: Option<str> = .None
+    pub limit: Option<u64> = .None
+    pub remaining: Option<u64> = .None
+    pub reset_after_ms: Option<u64> = .None
+    pub global: bool = false
+    pub retry_after_ms: Option<u64> = .None
+}
+
+pub fn RestResponse.is_success(r: RestResponse) -> bool {
+    r.status >= 200 && r.status < 300
+}
+
+/// Decodes the buffered body as JSON into `T`.
+pub fn RestResponse.json<T: std.Json>(r: RestResponse) -> T fails { DiscordError } {
+    try {
+        std.json.decode<T>(r.body)?
+    } catch {
+        bad => fail DiscordError.Decode { detail: bad.format() },
+    }
+}
+
+/// Parses the buffered body as an owned dynamic JSON value.
+pub fn RestResponse.value(r: RestResponse) -> std.json.Value fails { DiscordError } {
+    try {
+        std.json.Value.parse(r.body)?
+    } catch {
+        bad => fail DiscordError.Decode { detail: bad.format() },
+    }
+}
+
+/// A file included in a multipart Discord request.
+pub struct FileUpload {
+    pub filename: str
+    pub data: Vec<u8>
+    pub content_type: str = "application/octet-stream"
+    pub description: Option<str> = .None
+    pub spoiler: bool = false
+}
+
+pub fn FileUpload.new(filename: str, move data: Vec<u8>) -> FileUpload {
+    FileUpload { filename: filename.clone(), data, content_type: guess_content_type(filename) }
+}
+
+/// Best-effort MIME type from a filename extension.
+pub fn guess_content_type(filename: str) -> str {
+    let lower: str = std.text.lower(filename)
+    if lower.ends_with(".png") { return "image/png" }
+    if lower.ends_with(".jpg") || lower.ends_with(".jpeg") { return "image/jpeg" }
+    if lower.ends_with(".gif") { return "image/gif" }
+    if lower.ends_with(".webp") { return "image/webp" }
+    if lower.ends_with(".mp4") { return "video/mp4" }
+    if lower.ends_with(".mp3") { return "audio/mpeg" }
+    if lower.ends_with(".ogg") { return "audio/ogg" }
+    if lower.ends_with(".wav") { return "audio/wav" }
+    if lower.ends_with(".pdf") { return "application/pdf" }
+    if lower.ends_with(".json") { return "application/json" }
+    if lower.ends_with(".txt") || lower.ends_with(".log") { return "text/plain; charset=utf-8" }
+    "application/octet-stream"
+}
+
+pub fn FileUpload.with_data(move f: FileUpload, move data: Vec<u8>) -> FileUpload {
+    f.data = data
+    f
+}
+
+pub fn FileUpload.with_type(move f: FileUpload, content_type: str) -> FileUpload {
+    f.content_type = content_type.clone()
+    f
+}
+
+pub fn FileUpload.with_description(move f: FileUpload, description: str) -> FileUpload {
+    f.description = .Some(description.clone())
+    f
+}
+
+/// Configured Discord REST client. Treat `token` as a secret: do not log or serialize it.
+pub struct RestClient {
+    token: str
+    base: str
+    user_agent: str
+    auth: AuthMode
+    max_retries: u64
+}
+
+pub fn RestClient.new(token: str) -> RestClient {
+    RestClient { token: token.clone(), base: API_BASE, user_agent: DEFAULT_USER_AGENT, auth: AuthMode.Bot, max_retries: MAX_RETRIES_DEFAULT }
+}
+
+/// An OAuth2 bearer client (`Authorization: Bearer <token>`).
+pub fn RestClient.bearer(token: str) -> RestClient {
+    RestClient { token: token.clone(), base: API_BASE, user_agent: DEFAULT_USER_AGENT, auth: AuthMode.Bearer, max_retries: MAX_RETRIES_DEFAULT }
+}
+
+/// A client that sends no Authorization header (webhook and interaction token endpoints).
+pub fn RestClient.public() -> RestClient {
+    RestClient { token: "", base: API_BASE, user_agent: DEFAULT_USER_AGENT, auth: AuthMode.Public, max_retries: MAX_RETRIES_DEFAULT }
+}
+
+pub fn RestClient.with_base(c: RestClient, base: str) -> RestClient {
+    RestClient { token: c.token.clone(), base: base.clone(), user_agent: c.user_agent.clone(), auth: c.auth, max_retries: c.max_retries }
+}
+
+pub fn RestClient.with_user_agent(c: RestClient, user_agent: str) -> RestClient {
+    RestClient { token: c.token.clone(), base: c.base.clone(), user_agent: user_agent.clone(), auth: c.auth, max_retries: c.max_retries }
+}
+
+pub fn RestClient.with_max_retries(c: RestClient, max_retries: u64) -> RestClient {
+    RestClient { token: c.token.clone(), base: c.base.clone(), user_agent: c.user_agent.clone(), auth: c.auth, max_retries }
+}
+
+pub fn RestClient.base(c: RestClient) -> str { c.base.clone() }
+pub fn RestClient.auth(c: RestClient) -> AuthMode { c.auth }
+pub fn RestClient.max_retries(c: RestClient) -> u64 { c.max_retries }
+
+priv fn has_crlf(s: str) -> bool {
+    s.contains("\r") || s.contains("\n")
+}
+
+priv fn valid_path(path: str) -> bool fails { DiscordError } {
+    if path.len() == 0 || !path.starts_with("/") || has_crlf(path) {
+        fail DiscordError.InvalidInput { detail: "REST path must start with '/' and contain no line breaks" }
+    }
+    true
+}
+
+/// Percent-encodes a query value (RFC 3986 unreserved characters stay literal).
+pub fn encode_query(value: str) -> str {
+    let out: str = ""
+    for i in 0..value.len() {
+        let c: u8 = value.byte(i)
+        if (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-' || c == '_' || c == '.' || c == '~' {
+            std.text.push_char(mut out, std.text.Char(c.to_u32()))
+        } else {
+            out.push_byte('%')
+            push_hex_upper(mut out, c)
+        }
+    }
+    out
+}
+
+priv fn push_hex_upper(mut s: str, b: u8) {
+    let digits: str = "0123456789ABCDEF"
+    std.text.push_char(mut s, std.text.Char(digits.byte((b >> 4).to_u64()).to_u32()))
+    std.text.push_char(mut s, std.text.Char(digits.byte((b & 0x0Fu8).to_u64()).to_u32()))
+}
+
+/// Builds `?a=1&b=two` from already-decoded pairs; returns `""` when empty.
+pub fn query_suffix(pairs: Vec<(str, str)>) -> str {
+    if pairs.len() == 0 { return "" }
+    let out: str = "?"
+    for i in 0..pairs.len() {
+        if i > 0 { out.push("&") }
+        out.push(encode_query(pairs[i].0))
+        out.push("=")
+        out.push(encode_query(pairs[i].1))
+    }
+    out
+}
+
+/// Formats an optional query parameter into `pairs`.
+pub fn push_query_opt(mut pairs: Vec<(str, str)>, key: str, value: Option<str>) {
+    match value {
+        .Some(v) => pairs.push((key.clone(), v.clone())),
+        .None => (),
+    }
+}
+
+/// Maps an arbitrary header value error into `DiscordError.InvalidInput`.
+priv fn with_checked_header(move req: http.ClientRequest, name: str, value: str) -> http.ClientRequest fails { DiscordError } {
+    try {
+        req.with_header(name, value)?
+    } catch {
+        err => fail DiscordError.InvalidInput { detail: "invalid header $name: ${std.text.show(err)}" },
+    }
+}
+
+priv fn one_line(text: str) -> str {
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    for i in 0..text.len() {
+        let c: u8 = text.byte(i)
+        if c == '\r' || c == '\n' { b.push_byte(' ') } else { b.push_byte(c) }
+    }
+    let res: Result<str, std.Malformed> = try {
+        Result<str, std.Malformed>.Ok(b.to_str()?)
+    } catch {
+        err => Result<str, std.Malformed>.Err(err),
+    }
+    match res {
+        .Ok(s) => s,
+        .Err(_) => text.clone(),
+    }
+}
+
+priv fn build_http_request(
+    c: RestClient,
+    method: http.Method,
+    path: str,
+    body: Option<str>,
+    content_type: Option<str>,
+    audit_log_reason: str,
+    auth: bool,
+) -> http.ClientRequest fails { DiscordError } {
+    valid_path(path)?
+    let url: str = "${c.base}${path}"
+    let req: http.ClientRequest = http.ClientRequest.new(method, url)
+    req = with_checked_header(move req, "User-Agent", c.user_agent)?
+    req = with_checked_header(move req, "Accept", "application/json")?
+    if auth && c.auth is AuthMode.Bot {
+        if c.token.len() == 0 { fail DiscordError.InvalidInput { detail: "bot token is empty" } }
+        req = with_checked_header(move req, "Authorization", "Bot ${c.token}")?
+    } else if auth && c.auth is AuthMode.Bearer {
+        if c.token.len() == 0 { fail DiscordError.InvalidInput { detail: "bearer token is empty" } }
+        req = with_checked_header(move req, "Authorization", "Bearer ${c.token}")?
+    } else if auth && c.auth is AuthMode.Public {
+        fail DiscordError.InvalidInput { detail: "this endpoint needs authentication, but the client is public" }
+    }
+    if audit_log_reason.len() > 0 {
+        req = with_checked_header(move req, "X-Audit-Log-Reason", encode_query(audit_log_reason))?
+    }
+    match body {
+        .Some(text) => {
+            req = req.with_json_body(text)
+            match content_type {
+                .Some(ct) => { req = with_checked_header(move req, "Content-Type", ct)? },
+                .None => (),
+            }
+        },
+        .None => {
+            if method is http.Method.Put && content_type is .Some(ct) {
+                req = with_checked_header(move req, "Content-Type", ct)?
+                req = req.with_bytes_body([])
+            }
+        },
+    }
+    req
+}
+
+priv fn parse_u64_opt(text: Option<str>) -> Option<u64> {
+    match text {
+        .None => .None,
+        .Some(raw) => {
+            try { .Some(std.num.parse_u64(raw.trim())?) } catch { std.Malformed { .. } | std.Overflow {} => .None }
+        },
+    }
+}
+
+priv fn parse_f64_opt(text: Option<str>) -> Option<f64> {
+    match text {
+        .None => .None,
+        .Some(raw) => {
+            try { .Some(std.num.parse_f64(raw.trim())?) } catch { std.Malformed { .. } => .None }
+        },
+    }
+}
+
+priv fn seconds_to_ms(seconds: f64) -> u64 {
+    if seconds <= 0.0 { return 0 }
+    let scaled: f64 = seconds * 1000.0
+    if scaled >= 9_007_199_254_740_991.0 { return 3_600_000u64 }
+    let whole: u64 = scaled.to_u64()
+    if scaled > whole.to_f64() { whole + 1 } else { whole }
+}
+
+priv fn retry_after_from_body(body: str) -> Option<f64> {
+    let parsed: Option<std.json.Value> = try { .Some(std.json.Value.parse(body)?) } catch { std.json.Bad { .. } => .None }
+    match parsed {
+        .None => .None,
+        .Some(v) => match v.get_view("retry_after") {
+            .Some(x) => x.as_f64(),
+            .None => .None,
+        },
+    }
+}
+
+priv fn error_retry_ms(resp: http.ClientResponse) -> Option<u64> {
+    let raw: str = resp.text() ?? ""
+    match retry_after_from_body(raw) {
+        .Some(sec) => .Some(seconds_to_ms(sec)),
+        .None => {
+            match parse_f64_opt(resp.header("Retry-After")) {
+                .Some(sec) => .Some(seconds_to_ms(sec)),
+                .None => match parse_f64_opt(resp.header("X-RateLimit-Reset-After")) {
+                    .Some(sec) => .Some(seconds_to_ms(sec)),
+                    .None => .None,
+                },
+            }
+        },
+    }
+}
+
+priv fn is_global_limited(resp: http.ClientResponse) -> bool {
+    if resp.status != 429u16 { return false }
+    if resp.header("X-RateLimit-Scope") is .Some(scope) {
+        if std.text.eq_ignore_ascii_case(scope, "global") { return true }
+    }
+    let raw: str = try { resp.text()? } catch {
+        http.ClientError.Request { .. } => return false,
+        http.ClientError.Response { .. } => return false,
+    }
+    let parsed: Option<std.json.Value> = try { .Some(std.json.Value.parse(raw)?) } catch { std.json.Bad { .. } => .None }
+    match parsed {
+        .None => false,
+        .Some(v) => match v.get_view("global") {
+            .Some(g) => g.as_bool() ?? false,
+            .None => false,
+        },
+    }
+}
+
+priv fn parse_api_error(body: str) -> ApiError {
+    let parsed: Option<std.json.Value> = try { .Some(std.json.Value.parse(body)?) } catch { std.json.Bad { .. } => .None }
+    match parsed {
+        .None => ApiError {},
+        .Some(v) => {
+            let code: u64 = match v.get_view("code") { .Some(c) => c.as_u64() ?? 0, .None => 0 }
+            let message: str = match v.get_view("message") { .Some(m) => m.as_str() ?? "", .None => "" }
+            let errors: Option<std.json.Value> = match v.get_view("errors") { .Some(e) => .Some(e.to_owned()), .None => .None }
+            ApiError { code, message, errors }
+        },
+    }
+}
+
+priv fn build_response(resp: http.ClientResponse) -> RestResponse {
+    let body: str = resp.text() ?? ""
+    let retry_after_ms: Option<u64> = .None
+    if resp.status == 429u16 {
+        retry_after_ms = error_retry_ms(resp)
+    } else {
+        match parse_f64_opt(resp.header("X-RateLimit-Reset-After")) {
+            .Some(sec) => retry_after_ms = .Some(seconds_to_ms(sec)),
+            .None => (),
+        }
+    }
+    RestResponse {
+        status: resp.status,
+        body,
+        bucket: resp.header("X-RateLimit-Bucket"),
+        limit: parse_u64_opt(resp.header("X-RateLimit-Limit")),
+        remaining: parse_u64_opt(resp.header("X-RateLimit-Remaining")),
+        reset_after_ms: match parse_f64_opt(resp.header("X-RateLimit-Reset-After")) { .Some(s) => .Some(seconds_to_ms(s)), .None => .None },
+        global: is_global_limited(resp),
+        retry_after_ms,
+    }
+}
+
+priv fn api_failure(resp: RestResponse) -> DiscordError {
+    let limited: bool = resp.status == 429u16
+    DiscordError.Api {
+        status: resp.status,
+        error: parse_api_error(resp.body),
+        retry_after_ms: if limited { resp.retry_after_ms } else { .None },
+        global: resp.global,
+    }
+}
+
+/// The single authenticated transport entry point. Non-2xx responses fail with
+/// `DiscordError.Api`; 429 responses are retried up to `max_retries`, sleeping for
+/// Discord's `retry_after` (or the rate-limit reset headers) between attempts.
+pub fn RestClient.request_with(
+    c: RestClient,
+    method: http.Method,
+    path: str,
+    body: Option<str>,
+    content_type: Option<str>,
+    audit_log_reason: str,
+    auth: bool,
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    loop (attempts: u64 = 0) {
+        let req: http.ClientRequest = build_http_request(c, method, path, body, content_type, audit_log_reason, auth)?
+        let raw: http.ClientResponse = try { http.Client.execute(req)? } catch {
+            err => fail DiscordError.Transport { detail: one_line(err.describe()) },
+        }
+        let resp: RestResponse = build_response(raw)
+        if resp.status == 429u16 && attempts < c.max_retries {
+            let wait_ms: u64 = resp.retry_after_ms ?? 1000u64
+            if wait_ms > 0u64 {
+                try { std.tasks.sleep(std.time.millis(wait_ms.to_i64()))? } catch {
+                    std.tasks.Cancelled {} => fail DiscordError.Cancelled,
+                }
+            }
+            continue(attempts + 1)
+        }
+        if resp.status >= 200u16 && resp.status < 300u16 {
+            return resp
+        }
+        fail api_failure(resp)
+    }
+}
+
+/// Authenticated JSON request (Authorization header from the client's `AuthMode`).
+pub fn RestClient.request(
+    c: RestClient,
+    method: http.Method,
+    path: str,
+    body: Option<str> = .None,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    c.request_with(method, path, body, Option.None, audit_log_reason, true)?
+}
+
+/// Unauthenticated request for webhook/interaction-token routes.
+pub fn RestClient.request_public(
+    c: RestClient,
+    method: http.Method,
+    path: str,
+    body: Option<str> = .None,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    c.request_with(method, path, body, Option.None, audit_log_reason, false)?
+}
+
+/// Sends the configured Authorization header unless the client is `AuthMode.Public`.
+/// Used by routes that accept either authenticated or token-in-path access.
+pub fn RestClient.request_auto(
+    c: RestClient,
+    method: http.Method,
+    path: str,
+    body: Option<str> = .None,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let send_auth: bool = !(c.auth is AuthMode.Public)
+    c.request_with(method, path, body, Option.None, audit_log_reason, send_auth)?
+}
+
+/// JSON request where `body` is always sent, including an empty `{}`.
+pub fn RestClient.request_body(
+    c: RestClient,
+    method: http.Method,
+    path: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    c.request_with(method, path, .Some(body.clone()), Option.None, audit_log_reason, true)?
+}
+
+/// Raw-body request with an explicit content type (for form-urlencoded or custom bodies).
+pub fn RestClient.request_raw(
+    c: RestClient,
+    method: http.Method,
+    path: str,
+    body: str,
+    content_type: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    c.request_with(method, path, .Some(body.clone()), .Some(content_type.clone()), audit_log_reason, true)?
+}
+
+/// One non-2xx API error body parsed from a JSON body (for custom transport integrations).
+pub fn parse_error(body: str) -> ApiError {
+    parse_api_error(body)
+}
+
+/// Encodes a Discord error body into a `DiscordError.Api` value.
+pub fn api_error(status: u16, body: str) -> DiscordError {
+    DiscordError.Api { status, error: parse_api_error(body) }
+}
+
+priv fn hex_encode(bytes: [u8]) -> str {
+    let out: str = ""
+    for i in 0..bytes.len() {
+        push_hex_upper(mut out, bytes[i])
+    }
+    out
+}
+
+priv fn new_boundary() -> str needs { std.sys.Random } fails { DiscordError } {
+    let bytes: Vec<u8> = try { std.sys.Random.bytes(16)? } catch {
+        err => fail DiscordError.Internal { detail: "random source failed: ${std.text.show(err)}" },
+    }
+    "----DiscordBlood${hex_encode(bytes.view_of())}"
+}
+
+priv fn sanitize_filename(name: str) -> str fails { DiscordError } {
+    if name.contains("\r") || name.contains("\n") || name.contains("\0") {
+        fail DiscordError.InvalidInput { detail: "upload filename contains a control character" }
+    }
+    let b: std.bytes.Bytes = std.bytes.Bytes.new()
+    for i in 0..name.len() {
+        let c: u8 = name.byte(i)
+        if c == '"' || c == '\\' { b.push_byte('_') } else { b.push_byte(c) }
+    }
+    let res: Result<str, std.Malformed> = try {
+        Result<str, std.Malformed>.Ok(b.to_str()?)
+    } catch {
+        err => Result<str, std.Malformed>.Err(err),
+    }
+    let out: str = match res {
+        .Ok(s) => s,
+        .Err(_) => fail DiscordError.InvalidInput { detail: "upload filename is not valid UTF-8" },
+    }
+    if out.len() == 0 { "file.bin" } else { out }
+}
+
+/// Pure multipart/form-data builder using the exact layout Discord expects:
+/// `payload_json` first, then `files[0]`, `files[1]`, ... in order.
+pub fn build_multipart(payload_json: str, files: Vec<FileUpload>, boundary: str) -> Vec<u8> fails { DiscordError } {
+    if boundary.len() == 0 || has_crlf(boundary) { fail DiscordError.InvalidInput { detail: "invalid multipart boundary" } }
+    let out: std.bytes.Bytes = std.bytes.Bytes.new()
+    out.push_str("--$boundary\r\n")
+    out.push_str("Content-Disposition: form-data; name=\"payload_json\"\r\n")
+    out.push_str("Content-Type: application/json\r\n\r\n")
+    out.push_str(payload_json)
+    out.push_str("\r\n")
+    for i in 0..files.len() {
+        let safe_name: str = sanitize_filename(files[i].filename)?
+        out.push_str("--$boundary\r\n")
+        out.push_str("Content-Disposition: form-data; name=\"files[$i]\"; filename=\"$safe_name\"\r\n")
+        out.push_str("Content-Type: ${files[i].content_type}\r\n\r\n")
+        out.push_bytes(files[i].data.view_of())
+        out.push_str("\r\n")
+    }
+    out.push_str("--$boundary--\r\n")
+    std.bytes.Bytes.into_vec(move out)
+}
+
+/// Multipart request: `payload_json` plus `files[0..]`, authenticated.
+pub fn RestClient.request_multipart(
+    c: RestClient,
+    method: http.Method,
+    path: str,
+    payload_json: str,
+    files: Vec<FileUpload>,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks, std.sys.Random } fails { DiscordError } {
+    let boundary: str = new_boundary()?
+    let bytes: Vec<u8> = build_multipart(payload_json, files, boundary)?
+    c.request_binary(method, path, bytes, "multipart/form-data; boundary=$boundary", audit_log_reason, true)?
+}
+
+/// Multipart request for webhook/interaction-token routes (no Authorization header).
+pub fn RestClient.request_multipart_public(
+    c: RestClient,
+    method: http.Method,
+    path: str,
+    payload_json: str,
+    files: Vec<FileUpload>,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks, std.sys.Random } fails { DiscordError } {
+    let boundary: str = new_boundary()?
+    let bytes: Vec<u8> = build_multipart(payload_json, files, boundary)?
+    c.request_binary(method, path, bytes, "multipart/form-data; boundary=$boundary", audit_log_reason, false)?
+}
+
+priv fn RestClient.request_binary(
+    c: RestClient,
+    method: http.Method,
+    path: str,
+    bytes: Vec<u8>,
+    content_type: str,
+    audit_log_reason: str,
+    auth: bool,
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    loop (attempts: u64 = 0) {
+        let req: http.ClientRequest = build_binary_request(c, method, path, bytes.clone(), content_type, audit_log_reason, auth)?
+        let raw: http.ClientResponse = try { http.Client.execute(req)? } catch {
+            err => fail DiscordError.Transport { detail: one_line(err.describe()) },
+        }
+        let resp: RestResponse = build_response(raw)
+        if resp.status == 429u16 && attempts < c.max_retries {
+            let wait_ms: u64 = resp.retry_after_ms ?? 1000u64
+            if wait_ms > 0u64 {
+                try { std.tasks.sleep(std.time.millis(wait_ms.to_i64()))? } catch {
+                    std.tasks.Cancelled {} => fail DiscordError.Cancelled,
+                }
+            }
+            continue(attempts + 1)
+        }
+        if resp.status >= 200u16 && resp.status < 300u16 { return resp }
+        fail api_failure(resp)
+    }
+}
+
+priv fn build_binary_request(
+    c: RestClient,
+    method: http.Method,
+    path: str,
+    move bytes: Vec<u8>,
+    content_type: str,
+    audit_log_reason: str,
+    auth: bool,
+) -> http.ClientRequest fails { DiscordError } {
+    valid_path(path)?
+    let req: http.ClientRequest = http.ClientRequest.new(method, "${c.base}${path}")
+    req = with_checked_header(move req, "User-Agent", c.user_agent)?
+    req = with_checked_header(move req, "Accept", "application/json")?
+    if auth && c.auth is AuthMode.Bot {
+        if c.token.len() == 0 { fail DiscordError.InvalidInput { detail: "bot token is empty" } }
+        req = with_checked_header(move req, "Authorization", "Bot ${c.token}")?
+    } else if auth && c.auth is AuthMode.Bearer {
+        if c.token.len() == 0 { fail DiscordError.InvalidInput { detail: "bearer token is empty" } }
+        req = with_checked_header(move req, "Authorization", "Bearer ${c.token}")?
+    } else if auth && c.auth is AuthMode.Public {
+        fail DiscordError.InvalidInput { detail: "this endpoint needs authentication, but the client is public" }
+    }
+    if audit_log_reason.len() > 0 {
+        req = with_checked_header(move req, "X-Audit-Log-Reason", encode_query(audit_log_reason))?
+    }
+    req = with_checked_header(move req, "Content-Type", content_type)?
+    req.with_bytes_body(move bytes)
+}

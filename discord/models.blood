@@ -1,0 +1,945 @@
+/// Discord API v10 data models. Field names follow Discord's JSON wire names;
+/// Rust-style `kind` fields carry `@std.Json(rename: "type")`.
+namespace discord.model
+
+@derive(std.Json, std.Eq)
+pub struct User {
+    pub id: str = ""
+    pub username: str = ""
+    pub discriminator: str = "0"
+    pub global_name: Option<str> = .None
+    pub avatar: Option<str> = .None
+    pub avatar_decoration_data: Option<std.json.Value> = .None
+    pub bot: bool = false
+    pub system: bool = false
+    pub mfa_enabled: bool = false
+    pub banner: Option<str> = .None
+    pub accent_color: Option<u64> = .None
+    pub locale: Option<str> = .None
+    pub verified: bool = false
+    pub email: Option<str> = .None
+    pub flags: u64 = 0
+    pub premium_type: u64 = 0
+    pub public_flags: u64 = 0
+    pub primary_guild: Option<std.json.Value> = .None
+}
+
+@derive(std.Json, std.Eq, Copy)
+pub struct RoleColors {
+    pub primary_color: u64 = 0
+    pub secondary_color: Option<u64> = .None
+    pub tertiary_color: Option<u64> = .None
+}
+
+@derive(std.Json, std.Eq)
+pub struct RoleTags {
+    pub premium_subscriber: Option<bool> = .None
+    pub bot_id: Option<str> = .None
+    pub integration_id: Option<str> = .None
+    pub subscription_listing_id: Option<str> = .None
+    pub available_for_purchase: Option<bool> = .None
+    pub guild_connections: Option<bool> = .None
+}
+
+@derive(std.Json, std.Eq)
+pub struct Role {
+    pub id: str
+    pub name: str = ""
+    pub permissions: str = "0"
+    pub position: i64 = 0
+    pub color: u64 = 0
+    pub colors: Option<RoleColors> = .None
+    pub hoist: bool = false
+    pub managed: bool = false
+    pub mentionable: bool = false
+    pub icon: Option<str> = .None
+    pub unicode_emoji: Option<str> = .None
+    pub tags: Option<RoleTags> = .None
+    pub flags: u64 = 0
+}
+
+@derive(std.Json, std.Eq)
+pub struct Emoji {
+    pub id: Option<str> = .None
+    pub name: Option<str> = .None
+    pub user: Option<User> = .None
+    pub roles: Vec<str> = []
+    pub require_colons: bool = false
+    pub managed: bool = false
+    pub animated: bool = false
+    pub available: bool = false
+}
+
+@derive(std.Json, std.Eq)
+pub struct StickerItem {
+    pub id: str
+    pub name: str = ""
+    pub format_type: u64 = 1
+}
+
+@derive(std.Json, std.Eq)
+pub struct Sticker {
+    pub id: str
+    pub name: str = ""
+    pub tags: str = ""
+    @std.Json(rename: "type")
+    pub kind: u64 = 2
+    pub format_type: u64 = 1
+    pub description: Option<str> = .None
+    pub available: bool = true
+    pub guild_id: Option<str> = .None
+    pub user: Option<User> = .None
+    pub sort_value: Option<u64> = .None
+}
+
+@derive(std.Json, std.Eq)
+pub struct GuildMember {
+    pub guild_id: Option<str> = .None
+    pub user: Option<User> = .None
+    pub nick: Option<str> = .None
+    pub avatar: Option<str> = .None
+    pub banner: Option<str> = .None
+    pub avatar_decoration_data: Option<std.json.Value> = .None
+    pub roles: Vec<str> = []
+    pub joined_at: Option<str> = .None
+    pub premium_since: Option<str> = .None
+    pub deaf: bool = false
+    pub mute: bool = false
+    pub pending: Option<bool> = .None
+    pub permissions: Option<str> = .None
+    pub communication_disabled_until: Option<str> = .None
+    pub flags: u64 = 0
+}
+
+@derive(std.Json, std.Eq)
+pub struct Overwrite {
+    pub id: str
+    @std.Json(rename: "type")
+    pub kind: u64
+    pub allow: str = "0"
+    pub deny: str = "0"
+}
+
+@derive(std.Json, std.Eq)
+pub struct ThreadMetadata {
+    pub archived: bool = false
+    pub auto_archive_duration: u64 = 1440
+    pub archive_timestamp: Option<str> = .None
+    pub locked: bool = false
+    pub invitable: bool = true
+    pub create_timestamp: Option<str> = .None
+}
+
+@derive(std.Json, std.Eq)
+pub struct ThreadMember {
+    pub id: Option<str> = .None
+    pub user_id: Option<str> = .None
+    pub join_timestamp: Option<str> = .None
+    pub flags: u64 = 0
+    pub member: Option<GuildMember> = .None
+}
+
+@derive(std.Json, std.Eq)
+pub struct Channel {
+    pub id: str
+    @std.Json(rename: "type")
+    pub kind: u64
+    pub guild_id: Option<str> = .None
+    pub position: Option<i64> = .None
+    pub permission_overwrites: Vec<Overwrite> = []
+    pub name: Option<str> = .None
+    pub topic: Option<str> = .None
+    pub nsfw: Option<bool> = .None
+    pub last_message_id: Option<str> = .None
+    pub last_pin_timestamp: Option<str> = .None
+    pub parent_id: Option<str> = .None
+    pub rate_limit_per_user: Option<u64> = .None
+    pub bitrate: Option<u64> = .None
+    pub user_limit: Option<u64> = .None
+    pub rtc_region: Option<str> = .None
+    pub video_quality_mode: Option<u64> = .None
+    pub default_auto_archive_duration: Option<u64> = .None
+    pub default_thread_rate_limit_per_user: Option<u64> = .None
+    pub default_reaction_emoji: Option<std.json.Value> = .None
+    pub default_sort_order: Option<u64> = .None
+    pub default_forum_layout: Option<u64> = .None
+    pub available_tags: Vec<ForumTag> = []
+    pub flags: u64 = 0
+    pub total_message_sent: Option<u64> = .None
+    pub permissions: Option<str> = .None
+    pub owner_id: Option<str> = .None
+    pub thread_metadata: Option<ThreadMetadata> = .None
+    pub member: Option<ThreadMember> = .None
+    pub message_count: Option<u64> = .None
+    pub member_count: Option<u64> = .None
+    pub applied_tags: Vec<str> = []
+    pub recipients: Vec<User> = []
+    pub icon: Option<str> = .None
+    pub managed: Option<bool> = .None
+}
+
+@derive(std.Json, std.Eq)
+pub struct ForumTag {
+    pub id: str
+    pub name: str = ""
+    pub moderated: bool = false
+    pub emoji_id: Option<str> = .None
+    pub emoji_name: Option<str> = .None
+}
+
+@derive(std.Json, std.Eq)
+pub struct Attachment {
+    pub id: str
+    pub filename: str = ""
+    pub description: Option<str> = .None
+    pub content_type: Option<str> = .None
+    pub size: u64 = 0
+    pub url: str = ""
+    pub proxy_url: str = ""
+    pub height: Option<u64> = .None
+    pub width: Option<u64> = .None
+    pub ephemeral: bool = false
+    pub duration_secs: Option<f64> = .None
+    pub waveform: Option<str> = .None
+    pub flags: u64 = 0
+    pub title: Option<str> = .None
+}
+
+@derive(std.Json, std.Eq)
+pub struct EmbedFooter {
+    pub text: str = ""
+    pub icon_url: Option<str> = .None
+    pub proxy_icon_url: Option<str> = .None
+}
+
+@derive(std.Json, std.Eq)
+pub struct EmbedMedia {
+    pub url: str = ""
+    pub proxy_url: Option<str> = .None
+    pub height: Option<u64> = .None
+    pub width: Option<u64> = .None
+    pub content_type: Option<str> = .None
+    pub description: Option<str> = .None
+    pub flags: Option<u64> = .None
+}
+
+@derive(std.Json, std.Eq)
+pub struct EmbedProvider {
+    pub name: Option<str> = .None
+    pub url: Option<str> = .None
+}
+
+@derive(std.Json, std.Eq)
+pub struct EmbedAuthor {
+    pub name: str = ""
+    pub url: Option<str> = .None
+    pub icon_url: Option<str> = .None
+    pub proxy_icon_url: Option<str> = .None
+}
+
+@derive(std.Json, std.Eq)
+pub struct EmbedField {
+    pub name: str = ""
+    pub value: str = ""
+    pub inline: bool = false
+}
+
+@derive(std.Json, std.Eq)
+pub struct Embed {
+    @std.Json(rename: "type")
+    pub kind: Option<str> = .None
+    pub title: Option<str> = .None
+    pub description: Option<str> = .None
+    pub url: Option<str> = .None
+    pub timestamp: Option<str> = .None
+    pub color: Option<u64> = .None
+    pub footer: Option<EmbedFooter> = .None
+    pub image: Option<EmbedMedia> = .None
+    pub thumbnail: Option<EmbedMedia> = .None
+    pub video: Option<EmbedMedia> = .None
+    pub provider: Option<EmbedProvider> = .None
+    pub author: Option<EmbedAuthor> = .None
+    pub fields: Vec<EmbedField> = []
+}
+
+@derive(std.Json, std.Eq)
+pub struct Reaction {
+    pub count: u64 = 0
+    pub me: bool = false
+    pub count_details: Option<std.json.Value> = .None
+    pub burst: bool = false
+    pub burst_colors: Vec<str> = []
+    pub emoji: Emoji = Emoji {}
+}
+
+@derive(std.Json, std.Eq)
+pub struct SelectOption {
+    pub label: str = ""
+    pub value: str = ""
+    pub description: Option<str> = .None
+    pub default: bool = false
+    pub emoji: Option<Emoji> = .None
+}
+
+/// Component objects are recursive (action rows contain components, containers contain sections).
+@derive(std.Json, std.Eq)
+pub struct Component {
+    @std.Json(rename: "type")
+    pub kind: u64
+    pub id: Option<u64> = .None
+    pub custom_id: Option<str> = .None
+    pub style: Option<u64> = .None
+    pub label: Option<str> = .None
+    pub emoji: Option<Emoji> = .None
+    pub url: Option<str> = .None
+    pub sku_id: Option<str> = .None
+    pub disabled: bool = false
+    pub placeholder: Option<str> = .None
+    pub min_values: Option<u64> = .None
+    pub max_values: Option<u64> = .None
+    pub options: Vec<SelectOption> = []
+    pub channel_types: Vec<u64> = []
+    pub default_values: Vec<std.json.Value> = []
+    pub required: Option<bool> = .None
+    pub value: Option<str> = .None
+    pub min_length: Option<u64> = .None
+    pub max_length: Option<u64> = .None
+    pub components: Vec<Component> = []
+    pub values: Vec<str> = []
+    pub content: Option<str> = .None
+    pub accessory: Option<std.json.Value> = .None
+    pub items: Vec<std.json.Value> = []
+    pub media: Option<std.json.Value> = .None
+    pub file: Option<std.json.Value> = .None
+    pub divider: Option<bool> = .None
+    pub spacing: Option<u64> = .None
+    pub spoiler: Option<bool> = .None
+    pub flags: Option<u64> = .None
+    pub allowed_mentions: Option<std.json.Value> = .None
+}
+
+@derive(std.Json, std.Eq)
+pub struct MessageReference {
+    pub message_id: Option<str> = .None
+    pub channel_id: Option<str> = .None
+    pub guild_id: Option<str> = .None
+    @std.Json(rename: "type")
+    pub kind: Option<u64> = .None
+    pub fail_if_not_exists: Option<bool> = .None
+}
+
+@derive(std.Json, std.Eq)
+pub struct MessageInteraction {
+    pub id: str
+    @std.Json(rename: "type")
+    pub kind: u64 = 0
+    pub name: str = ""
+    pub user: User = User {}
+    pub member: Option<GuildMember> = .None
+}
+
+@derive(std.Json, std.Eq)
+pub struct PollMedia {
+    pub text: Option<str> = .None
+    pub emoji: Option<Emoji> = .None
+}
+
+@derive(std.Json, std.Eq)
+pub struct PollAnswer {
+    pub answer_id: Option<u64> = .None
+    pub poll_media: PollMedia = PollMedia {}
+}
+
+@derive(std.Json, std.Eq)
+pub struct Poll {
+    pub question: PollMedia = PollMedia {}
+    pub answers: Vec<PollAnswer> = []
+    pub expiry: Option<str> = .None
+    pub allow_multiselect: bool = false
+    pub layout_type: u64 = 1
+    pub results: Option<std.json.Value> = .None
+}
+
+@derive(std.Json, std.Eq)
+pub struct Message {
+    pub id: str
+    pub channel_id: str
+    pub author: User = User {}
+    pub content: str = ""
+    pub timestamp: str = ""
+    pub edited_timestamp: Option<str> = .None
+    pub tts: bool = false
+    pub mention_everyone: bool = false
+    pub mentions: Vec<User> = []
+    pub mention_roles: Vec<str> = []
+    pub mention_channels: Vec<std.json.Value> = []
+    pub attachments: Vec<Attachment> = []
+    pub embeds: Vec<Embed> = []
+    pub reactions: Vec<Reaction> = []
+    pub nonce: Option<std.json.Value> = .None
+    pub pinned: bool = false
+    @std.Json(rename: "type")
+    pub kind: u64 = 0
+    pub flags: u64 = 0
+    pub components: Vec<Component> = []
+    pub sticker_items: Vec<StickerItem> = []
+    pub stickers: Vec<Sticker> = []
+    pub position: Option<u64> = .None
+    pub member: Option<GuildMember> = .None
+    pub referenced_message: Option<Message> = .None
+    pub message_reference: Option<MessageReference> = .None
+    pub interaction: Option<MessageInteraction> = .None
+    pub interaction_metadata: Option<std.json.Value> = .None
+    pub thread: Option<Channel> = .None
+    pub webhook_id: Option<str> = .None
+    pub application_id: Option<str> = .None
+    pub application: Option<std.json.Value> = .None
+    pub activity: Option<std.json.Value> = .None
+    pub call: Option<std.json.Value> = .None
+    pub poll: Option<Poll> = .None
+    pub resolved: Option<ResolvedData> = .None
+    pub message_snapshots: Vec<std.json.Value> = []
+    pub role_subscription_data: Option<std.json.Value> = .None
+    pub purchase_notification: Option<std.json.Value> = .None
+    pub shared_client_theme: Option<std.json.Value> = .None
+}
+
+@derive(std.Json, std.Eq)
+pub struct ResolvedData {
+    pub users: Map<str, User> = Map.new()
+    pub members: Map<str, GuildMember> = Map.new()
+    pub roles: Map<str, Role> = Map.new()
+    pub channels: Map<str, Channel> = Map.new()
+    pub messages: Map<str, Message> = Map.new()
+    pub attachments: Map<str, Attachment> = Map.new()
+}
+
+@derive(std.Json, std.Eq)
+pub struct PartialGuild {
+    pub id: str
+    pub unavailable: Option<bool> = .None
+}
+
+@derive(std.Json, std.Eq)
+pub struct Guild {
+    pub id: str
+    pub name: str = ""
+    pub icon: Option<str> = .None
+    pub icon_hash: Option<str> = .None
+    pub splash: Option<str> = .None
+    pub discovery_splash: Option<str> = .None
+    pub home_header: Option<str> = .None
+    pub owner: Option<bool> = .None
+    pub owner_id: Option<str> = .None
+    pub permissions: Option<str> = .None
+    pub afk_channel_id: Option<str> = .None
+    pub afk_timeout: u64 = 300
+    pub widget_enabled: bool = false
+    pub widget_channel_id: Option<str> = .None
+    pub verification_level: u64 = 0
+    pub default_message_notifications: u64 = 0
+    pub explicit_content_filter: u64 = 0
+    pub roles: Vec<Role> = []
+    pub emojis: Vec<Emoji> = []
+    pub features: Vec<str> = []
+    pub mfa_level: u64 = 0
+    pub application_id: Option<str> = .None
+    pub system_channel_id: Option<str> = .None
+    pub system_channel_flags: u64 = 0
+    pub rules_channel_id: Option<str> = .None
+    pub max_presences: Option<u64> = .None
+    pub max_members: Option<u64> = .None
+    pub max_stage_video_channel_users: Option<u64> = .None
+    pub max_video_channel_users: Option<u64> = .None
+    pub vanity_url_code: Option<str> = .None
+    pub description: Option<str> = .None
+    pub banner: Option<str> = .None
+    pub premium_tier: u64 = 0
+    pub premium_subscription_count: u64 = 0
+    pub preferred_locale: str = "en-US"
+    pub public_updates_channel_id: Option<str> = .None
+    pub safety_alerts_channel_id: Option<str> = .None
+    pub nsfw: Option<bool> = .None
+    pub nsfw_level: u64 = 0
+    pub stickers: Vec<Sticker> = []
+    pub premium_progress_bar_enabled: bool = false
+    pub premium_progress_bar_enabled_user_updated_at: Option<str> = .None
+    pub channels: Vec<Channel> = []
+    pub threads: Vec<Channel> = []
+    pub members: Vec<GuildMember> = []
+    pub presences: Vec<Presence> = []
+    pub voice_states: Vec<VoiceState> = []
+    pub scheduled_events: Vec<GuildScheduledEvent> = []
+    pub stage_instances: Vec<StageInstance> = []
+    pub unavailable: bool = false
+    pub member_count: Option<u64> = .None
+    pub approximate_member_count: Option<u64> = .None
+    pub approximate_presence_count: Option<u64> = .None
+}
+
+@derive(std.Json, std.Eq)
+pub struct InstallParams {
+    pub scopes: Vec<str> = []
+    pub permissions: str = "0"
+}
+
+@derive(std.Json, std.Eq)
+pub struct TeamMember {
+    pub membership_state: u64 = 0
+    pub team_id: str = ""
+    pub user: User = User {}
+    pub role: str = ""
+}
+
+@derive(std.Json, std.Eq)
+pub struct Team {
+    pub icon: Option<str> = .None
+    pub id: str
+    pub members: Vec<TeamMember> = []
+    pub name: str = ""
+    pub owner_user_id: str = ""
+}
+
+@derive(std.Json, std.Eq)
+pub struct Application {
+    pub id: str
+    pub name: str = ""
+    pub icon: Option<str> = .None
+    pub description: str = ""
+    pub rpc_origins: Vec<str> = []
+    pub bot_public: bool = true
+    pub bot_require_code_grant: bool = false
+    pub bot: Option<User> = .None
+    pub terms_of_service_url: Option<str> = .None
+    pub privacy_policy_url: Option<str> = .None
+    pub owner: Option<User> = .None
+    pub verify_key: str = ""
+    pub team: Option<Team> = .None
+    pub guild_id: Option<str> = .None
+    pub guild: Option<Guild> = .None
+    pub primary_sku_id: Option<str> = .None
+    pub slug: Option<str> = .None
+    pub cover_image: Option<str> = .None
+    pub flags: u64 = 0
+    pub flags_new: Option<str> = .None
+    pub approximate_guild_count: u64 = 0
+    pub approximate_user_install_count: u64 = 0
+    pub approximate_user_authorization_count: u64 = 0
+    pub redirect_uris: Vec<str> = []
+    pub interactions_endpoint_url: Option<str> = .None
+    pub role_connections_verification_url: Option<str> = .None
+    pub custom_install_url: Option<str> = .None
+    pub install_params: Option<InstallParams> = .None
+    pub integration_types_config: Option<std.json.Value> = .None
+    pub tags: Vec<str> = []
+}
+
+@derive(std.Json, std.Eq)
+pub struct Ready {
+    pub v: u64 = 10
+    pub user: User
+    pub guilds: Vec<PartialGuild> = []
+    pub session_id: str = ""
+    pub resume_gateway_url: str = ""
+    pub shard: Option<Vec<u64>> = .None
+    pub application: Option<Application> = .None
+}
+
+@derive(std.Json, std.Eq)
+pub struct WebhookSourceGuild {
+    pub id: str
+    pub name: str = ""
+    pub icon: Option<str> = .None
+}
+
+@derive(std.Json, std.Eq)
+pub struct WebhookSourceChannel {
+    pub id: str
+    pub name: str = ""
+}
+
+@derive(std.Json, std.Eq)
+pub struct Webhook {
+    pub id: str
+    @std.Json(rename: "type")
+    pub kind: u64 = 1
+    pub guild_id: Option<str> = .None
+    pub channel_id: Option<str> = .None
+    pub user: Option<User> = .None
+    pub name: Option<str> = .None
+    pub avatar: Option<str> = .None
+    pub token: Option<str> = .None
+    pub application_id: Option<str> = .None
+    pub source_guild: Option<WebhookSourceGuild> = .None
+    pub source_channel: Option<WebhookSourceChannel> = .None
+    pub url: Option<str> = .None
+}
+
+@derive(std.Json, std.Eq)
+pub struct InviteGuild {
+    pub id: str
+    pub name: str = ""
+    pub splash: Option<str> = .None
+    pub banner: Option<str> = .None
+    pub description: Option<str> = .None
+    pub icon: Option<str> = .None
+    pub features: Vec<str> = []
+    pub verification_level: u64 = 0
+    pub vanity_url_code: Option<str> = .None
+    pub nsfw_level: u64 = 0
+    pub premium_subscription_count: u64 = 0
+}
+
+@derive(std.Json, std.Eq)
+pub struct InviteChannel {
+    pub id: str
+    @std.Json(rename: "type")
+    pub kind: u64 = 0
+    pub name: Option<str> = .None
+    pub icon: Option<str> = .None
+    pub nsfw: bool = false
+    pub recipients: Vec<User> = []
+}
+
+@derive(std.Json, std.Eq)
+pub struct Invite {
+    @std.Json(rename: "type")
+    pub kind: u64 = 0
+    pub code: str
+    pub guild: Option<InviteGuild> = .None
+    pub channel: Option<InviteChannel> = .None
+    pub inviter: Option<User> = .None
+    pub target_type: Option<u64> = .None
+    pub target_user: Option<User> = .None
+    pub target_application: Option<Application> = .None
+    pub target_channel_id: Option<str> = .None
+    pub target_message_id: Option<str> = .None
+    pub approximate_member_count: Option<u64> = .None
+    pub approximate_presence_count: Option<u64> = .None
+    pub expires_at: Option<str> = .None
+    pub created_at: Option<str> = .None
+    pub guild_scheduled_event: Option<GuildScheduledEvent> = .None
+    pub uses: u64 = 0
+    pub max_uses: u64 = 0
+    pub max_age: u64 = 0
+    pub temporary: bool = false
+    pub flags: u64 = 0
+    pub is_contact: bool = false
+    pub is_nickname_changeable: bool = false
+}
+
+@derive(std.Json, std.Eq)
+pub struct GuildScheduledEvent {
+    pub id: str
+    pub guild_id: str = ""
+    pub channel_id: Option<str> = .None
+    pub creator_id: Option<str> = .None
+    pub name: str = ""
+    pub description: Option<str> = .None
+    pub scheduled_start_time: Option<str> = .None
+    pub scheduled_end_time: Option<str> = .None
+    pub privacy_level: u64 = 2
+    pub status: u64 = 1
+    pub entity_type: u64 = 3
+    pub entity_id: Option<str> = .None
+    pub entity_metadata: Option<std.json.Value> = .None
+    pub creator: Option<User> = .None
+    pub user_count: Option<u64> = .None
+    pub image: Option<str> = .None
+    pub recurrence_rule: Option<std.json.Value> = .None
+}
+
+@derive(std.Json, std.Eq)
+pub struct StageInstance {
+    pub id: str = ""
+    pub guild_id: str = ""
+    pub channel_id: str = ""
+    pub topic: str = ""
+    pub privacy_level: u64 = 2
+    pub discoverable_disabled: bool = false
+    pub guild_scheduled_event_id: Option<str> = .None
+}
+
+@derive(std.Json, std.Eq)
+pub struct AuditLogChange {
+    pub key: str = ""
+    pub old_value: Option<std.json.Value> = .None
+    pub new_value: Option<std.json.Value> = .None
+}
+
+@derive(std.Json, std.Eq)
+pub struct AuditLogEntry {
+    pub id: str
+    pub action_type: u64 = 0
+    pub user_id: Option<str> = .None
+    pub target_id: Option<str> = .None
+    pub changes: Vec<AuditLogChange> = []
+    pub options: Option<std.json.Value> = .None
+    pub reason: Option<str> = .None
+}
+
+@derive(std.Json, std.Eq)
+pub struct AuditLog {
+    pub audit_log_entries: Vec<AuditLogEntry> = []
+    pub users: Vec<User> = []
+    pub webhooks: Vec<Webhook> = []
+    pub integrations: Vec<Integration> = []
+    pub threads: Vec<Channel> = []
+    pub guild_scheduled_events: Vec<GuildScheduledEvent> = []
+}
+
+@derive(std.Json, std.Eq)
+pub struct IntegrationAccount {
+    pub id: str = ""
+    pub name: str = ""
+}
+
+@derive(std.Json, std.Eq)
+pub struct IntegrationApplication {
+    pub id: str = ""
+    pub name: str = ""
+    pub icon: Option<str> = .None
+    pub description: str = ""
+    pub bot: Option<User> = .None
+}
+
+@derive(std.Json, std.Eq)
+pub struct Integration {
+    pub id: str
+    pub name: str = ""
+    @std.Json(rename: "type")
+    pub kind: str = ""
+    pub enabled: bool = false
+    pub syncing: bool = false
+    pub role_id: Option<str> = .None
+    pub enable_emoticons: Option<bool> = .None
+    pub expire_behavior: Option<u64> = .None
+    pub expire_grace_period: Option<u64> = .None
+    pub user: Option<User> = .None
+    pub account: Option<IntegrationAccount> = .None
+    pub synced_at: Option<str> = .None
+    pub subscriber_count: Option<u64> = .None
+    pub revoked: Option<bool> = .None
+    pub application: Option<IntegrationApplication> = .None
+    pub scopes: Vec<str> = []
+}
+
+@derive(std.Json, std.Eq)
+pub struct AutoModerationRule {
+    pub id: str
+    pub guild_id: str = ""
+    pub name: str = ""
+    pub creator_id: Option<str> = .None
+    pub event_type: u64 = 0
+    pub trigger_type: u64 = 0
+    pub trigger_metadata: Option<std.json.Value> = .None
+    pub actions: Vec<std.json.Value> = []
+    pub enabled: bool = false
+    pub exempt_roles: Vec<str> = []
+    pub exempt_channels: Vec<str> = []
+}
+
+@derive(std.Json, std.Eq)
+pub struct WelcomeScreenChannel {
+    pub channel_id: str
+    pub description: str = ""
+    pub emoji_id: Option<str> = .None
+    pub emoji_name: Option<str> = .None
+}
+
+@derive(std.Json, std.Eq)
+pub struct WelcomeScreen {
+    pub description: Option<str> = .None
+    pub welcome_channels: Vec<WelcomeScreenChannel> = []
+}
+
+@derive(std.Json, std.Eq)
+pub struct GuildWidgetSettings {
+    pub enabled: bool = false
+    pub channel_id: Option<str> = .None
+}
+
+@derive(std.Json, std.Eq)
+pub struct GuildWidget {
+    pub id: str
+    pub name: str = ""
+    pub instant_invite: Option<str> = .None
+    pub channels: Vec<std.json.Value> = []
+    pub members: Vec<std.json.Value> = []
+    pub presence_count: u64 = 0
+}
+
+@derive(std.Json, std.Eq)
+pub struct GuildTemplate {
+    pub code: str
+    pub name: str = ""
+    pub description: Option<str> = .None
+    pub usage_count: u64 = 0
+    pub creator_id: str = ""
+    pub creator: Option<User> = .None
+    pub created_at: str = ""
+    pub updated_at: str = ""
+    pub source_guild_id: str = ""
+    pub serialized_source_guild: Option<std.json.Value> = .None
+    pub is_dirty: Option<bool> = .None
+}
+
+@derive(std.Json, std.Eq)
+pub struct SoundboardSound {
+    pub name: str = ""
+    pub sound_id: str
+    pub volume: f64 = 1.0
+    pub emoji_id: Option<str> = .None
+    pub emoji_name: Option<str> = .None
+    pub guild_id: Option<str> = .None
+    pub available: bool = true
+    pub user: Option<User> = .None
+}
+
+@derive(std.Json, std.Eq)
+pub struct SKU {
+    pub id: str
+    @std.Json(rename: "type")
+    pub kind: u64 = 0
+    pub application_id: str = ""
+    pub name: str = ""
+    pub slug: str = ""
+    pub product_line: Option<u64> = .None
+    pub flags: u64 = 0
+    pub dependent_sku_id: Option<str> = .None
+    pub features: Vec<str> = []
+    pub manifest: Option<std.json.Value> = .None
+}
+
+@derive(std.Json, std.Eq)
+pub struct Entitlement {
+    pub id: str
+    pub sku_id: str = ""
+    pub application_id: Option<str> = .None
+    pub user_id: Option<str> = .None
+    pub guild_id: Option<str> = .None
+    pub starts_at: Option<str> = .None
+    pub ends_at: Option<str> = .None
+    @std.Json(rename: "type")
+    pub kind: u64 = 0
+    pub consumed: Option<bool> = .None
+    pub deleted: bool = false
+    pub fulfillment_status: Option<u64> = .None
+    pub fulfilled_at: Option<str> = .None
+    pub gifter_user_id: Option<str> = .None
+    pub parent_id: Option<str> = .None
+}
+
+@derive(std.Json, std.Eq)
+pub struct Subscription {
+    pub id: str
+    pub user_id: str = ""
+    pub sku_ids: Vec<str> = []
+    pub renewal_sku_ids: Option<Vec<str>> = .None
+    pub entitlement_ids: Vec<str> = []
+    pub current_period_start: str = ""
+    pub current_period_end: str = ""
+    pub status: u64 = 0
+    pub canceled_at: Option<str> = .None
+    pub country: Option<str> = .None
+}
+
+@derive(std.Json, std.Eq)
+pub struct CommandChoice {
+    pub name: str = ""
+    @std.Json(rename: "name_localizations")
+    pub name_localizations: Map<str, str> = Map.new()
+    pub value: std.json.Value = std.json.Value.Null
+}
+
+@derive(std.Json, std.Eq)
+pub struct CommandOption {
+    @std.Json(rename: "type")
+    pub kind: u64
+    pub name: str
+    pub name_localizations: Option<Map<str, str>> = .None
+    pub description: str = ""
+    pub description_localizations: Option<Map<str, str>> = .None
+    pub required: bool = false
+    pub autocomplete: bool = false
+    pub options: Vec<CommandOption> = []
+    pub choices: Vec<CommandChoice> = []
+    pub channel_types: Vec<u64> = []
+    pub min_value: Option<f64> = .None
+    pub max_value: Option<f64> = .None
+    pub min_length: Option<u64> = .None
+    pub max_length: Option<u64> = .None
+}
+
+@derive(std.Json, std.Eq)
+pub struct ApplicationCommand {
+    pub id: Option<str> = .None
+    pub application_id: Option<str> = .None
+    pub version: Option<str> = .None
+    pub default_member_permissions: Option<str> = .None
+    @std.Json(rename: "type")
+    pub kind: u64 = 1
+    pub name: str
+    pub name_localized: Option<str> = .None
+    pub name_localizations: Option<Map<str, str>> = .None
+    pub description: str = ""
+    pub description_localized: Option<str> = .None
+    pub description_localizations: Option<Map<str, str>> = .None
+    pub guild_id: Option<str> = .None
+    pub dm_permission: Option<bool> = .None
+    pub contexts: Option<Vec<u64>> = .None
+    pub integration_types: Vec<u64> = []
+    pub options: Vec<CommandOption> = []
+    pub nsfw: Option<bool> = .None
+}
+
+@derive(std.Json, std.Eq)
+pub struct InteractionOption {
+    @std.Json(rename: "type")
+    pub kind: u64
+    pub name: str = ""
+    pub value: Option<std.json.Value> = .None
+    pub options: Vec<InteractionOption> = []
+    pub focused: bool = false
+}
+
+@derive(std.Json, std.Eq)
+pub struct InteractionData {
+    pub id: Option<str> = .None
+    pub name: Option<str> = .None
+    @std.Json(rename: "type")
+    pub kind: Option<u64> = .None
+    pub resolved: Option<std.json.Value> = .None
+    pub options: Vec<InteractionOption> = []
+    pub custom_id: Option<str> = .None
+    pub component_type: Option<u64> = .None
+    pub values: Vec<str> = []
+    pub target_id: Option<str> = .None
+    pub components: Vec<Component> = []
+    pub guild_id: Option<str> = .None
+}
+
+@derive(std.Json, std.Eq)
+pub struct Interaction {
+    pub id: str
+    pub application_id: str
+    @std.Json(rename: "type")
+    pub kind: u64
+    pub data: Option<InteractionData> = .None
+    pub guild: Option<Guild> = .None
+    pub guild_id: Option<str> = .None
+    pub channel: Option<Channel> = .None
+    pub channel_id: Option<str> = .None
+    pub member: Option<GuildMember> = .None
+    pub user: Option<User> = .None
+    pub token: str = ""
+    pub version: u64 = 1
+    pub message: Option<Message> = .None
+    pub app_permissions: Option<str> = .None
+    pub locale: Option<str> = .None
+    pub guild_locale: Option<str> = .None
+    pub entitlements: Vec<Entitlement> = []
+    pub authorizing_integration_owners: Option<std.json.Value> = .None
+    pub context: Option<u64> = .None
+    pub attachment_size_limit: Option<u64> = .None
+}

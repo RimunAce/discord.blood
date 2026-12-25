@@ -1,0 +1,3428 @@
+/// Discord REST route wrappers generated from `specs/discord-openapi.json`.
+/// Source: Discord HTTP API (Preview), API version 10 (OpenAPI 3.1.0), discord/discord-api-spec snapshot.
+/// Do not edit by hand. Regenerate with: python tools/gen_routes.py
+/// Coverage: 157 paths, 250 operations, 250 generated `RestClient` methods (228 auth, 22 optional auth, 0 public).
+/// Bodies: 90 operations with request bodies (87 JSON primary, 3 multipart-only payload_json, 15 multipart-capable); query parameters: 134 (1 required, 133 optional).
+namespace discord.rest
+
+/// Number of operations in the OpenAPI snapshot.
+pub const GENERATED_OPERATION_COUNT: u64 = 250u64
+/// Number of paths in the OpenAPI snapshot.
+pub const GENERATED_PATH_COUNT: u64 = 157u64
+/// Number of generated `RestClient` methods.
+pub const GENERATED_FUNCTION_COUNT: u64 = 250u64
+/// Generated methods calling `request` (auth required).
+pub const GENERATED_AUTH_OPERATION_COUNT: u64 = 228u64
+/// Generated methods calling `request_auto` (anonymous or authenticated).
+pub const GENERATED_OPTIONAL_AUTH_OPERATION_COUNT: u64 = 22u64
+/// Generated methods calling `request_public` (never sends Authorization).
+pub const GENERATED_PUBLIC_OPERATION_COUNT: u64 = 0u64
+
+/// `GET /applications/@me` - auth.
+pub fn RestClient.get_my_application(
+    c: RestClient,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/applications/@me"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `PATCH /applications/@me` - auth.
+pub fn RestClient.update_my_application(
+    c: RestClient,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/applications/@me"
+    c.request(.Patch, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `GET /applications/{application_id}` - auth.
+pub fn RestClient.get_application(
+    c: RestClient,
+    application_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/applications/${application_id}"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `PATCH /applications/{application_id}` - auth.
+pub fn RestClient.update_application(
+    c: RestClient,
+    application_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/applications/${application_id}"
+    c.request(.Patch, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `GET /applications/{application_id}/activity-instances/{instance_id}` - auth.
+pub fn RestClient.applications_get_activity_instance(
+    c: RestClient,
+    application_id: str,
+    instance_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/applications/${application_id}/activity-instances/${instance_id}"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `POST /applications/{application_id}/attachment` - auth.
+/// Multipart only: `body` is the JSON `payload_json` part; use `request_multipart` / `request_multipart_public` for files.
+pub fn RestClient.upload_application_attachment(
+    c: RestClient,
+    application_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/applications/${application_id}/attachment"
+    c.request(.Post, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `GET /applications/{application_id}/commands` - auth.
+pub fn RestClient.list_application_commands(
+    c: RestClient,
+    application_id: str,
+    with_localizations: Option<bool> = Option.None,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let query_pairs: Vec<(str, str)> = []
+    match with_localizations {
+        .Some(v) => query_pairs.push(("with_localizations", "${v}")),
+        .None => (),
+    }
+    let req_path: str = "/applications/${application_id}/commands${discord.rest.query_suffix(query_pairs)}"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `PUT /applications/{application_id}/commands` - auth.
+pub fn RestClient.bulk_set_application_commands(
+    c: RestClient,
+    application_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/applications/${application_id}/commands"
+    c.request(.Put, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `POST /applications/{application_id}/commands` - auth.
+pub fn RestClient.create_application_command(
+    c: RestClient,
+    application_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/applications/${application_id}/commands"
+    c.request(.Post, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `GET /applications/{application_id}/commands/{command_id}` - auth.
+pub fn RestClient.get_application_command(
+    c: RestClient,
+    application_id: str,
+    command_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/applications/${application_id}/commands/${command_id}"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `DELETE /applications/{application_id}/commands/{command_id}` - auth.
+pub fn RestClient.delete_application_command(
+    c: RestClient,
+    application_id: str,
+    command_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/applications/${application_id}/commands/${command_id}"
+    c.request(.Delete, req_path, Option.None, audit_log_reason)?
+}
+
+/// `PATCH /applications/{application_id}/commands/{command_id}` - auth.
+pub fn RestClient.update_application_command(
+    c: RestClient,
+    application_id: str,
+    command_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/applications/${application_id}/commands/${command_id}"
+    c.request(.Patch, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `GET /applications/{application_id}/emojis` - auth.
+pub fn RestClient.list_application_emojis(
+    c: RestClient,
+    application_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/applications/${application_id}/emojis"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `POST /applications/{application_id}/emojis` - auth.
+pub fn RestClient.create_application_emoji(
+    c: RestClient,
+    application_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/applications/${application_id}/emojis"
+    c.request(.Post, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `GET /applications/{application_id}/emojis/{emoji_id}` - auth.
+pub fn RestClient.get_application_emoji(
+    c: RestClient,
+    application_id: str,
+    emoji_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/applications/${application_id}/emojis/${emoji_id}"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `DELETE /applications/{application_id}/emojis/{emoji_id}` - auth.
+pub fn RestClient.delete_application_emoji(
+    c: RestClient,
+    application_id: str,
+    emoji_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/applications/${application_id}/emojis/${emoji_id}"
+    c.request(.Delete, req_path, Option.None, audit_log_reason)?
+}
+
+/// `PATCH /applications/{application_id}/emojis/{emoji_id}` - auth.
+pub fn RestClient.update_application_emoji(
+    c: RestClient,
+    application_id: str,
+    emoji_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/applications/${application_id}/emojis/${emoji_id}"
+    c.request(.Patch, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `GET /applications/{application_id}/entitlements` - auth.
+pub fn RestClient.get_entitlements(
+    c: RestClient,
+    application_id: str,
+    user_id: Option<str> = Option.None,
+    sku_ids: Option<str> = Option.None,
+    guild_id: Option<str> = Option.None,
+    before: Option<str> = Option.None,
+    after: Option<str> = Option.None,
+    limit: Option<i64> = Option.None,
+    exclude_ended: Option<bool> = Option.None,
+    exclude_deleted: Option<bool> = Option.None,
+    only_active: Option<bool> = Option.None,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let query_pairs: Vec<(str, str)> = []
+    match user_id {
+        .Some(v) => query_pairs.push(("user_id", v.clone())),
+        .None => (),
+    }
+    match sku_ids {
+        .Some(v) => query_pairs.push(("sku_ids", v.clone())),
+        .None => (),
+    }
+    match guild_id {
+        .Some(v) => query_pairs.push(("guild_id", v.clone())),
+        .None => (),
+    }
+    match before {
+        .Some(v) => query_pairs.push(("before", v.clone())),
+        .None => (),
+    }
+    match after {
+        .Some(v) => query_pairs.push(("after", v.clone())),
+        .None => (),
+    }
+    match limit {
+        .Some(v) => query_pairs.push(("limit", "${v}")),
+        .None => (),
+    }
+    match exclude_ended {
+        .Some(v) => query_pairs.push(("exclude_ended", "${v}")),
+        .None => (),
+    }
+    match exclude_deleted {
+        .Some(v) => query_pairs.push(("exclude_deleted", "${v}")),
+        .None => (),
+    }
+    match only_active {
+        .Some(v) => query_pairs.push(("only_active", "${v}")),
+        .None => (),
+    }
+    let req_path: str = "/applications/${application_id}/entitlements${discord.rest.query_suffix(query_pairs)}"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `POST /applications/{application_id}/entitlements` - auth.
+pub fn RestClient.create_entitlement(
+    c: RestClient,
+    application_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/applications/${application_id}/entitlements"
+    c.request(.Post, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `GET /applications/{application_id}/entitlements/{entitlement_id}` - auth.
+pub fn RestClient.get_entitlement(
+    c: RestClient,
+    application_id: str,
+    entitlement_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/applications/${application_id}/entitlements/${entitlement_id}"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `DELETE /applications/{application_id}/entitlements/{entitlement_id}` - auth.
+pub fn RestClient.delete_entitlement(
+    c: RestClient,
+    application_id: str,
+    entitlement_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/applications/${application_id}/entitlements/${entitlement_id}"
+    c.request(.Delete, req_path, Option.None, audit_log_reason)?
+}
+
+/// `POST /applications/{application_id}/entitlements/{entitlement_id}/consume` - auth.
+pub fn RestClient.consume_entitlement(
+    c: RestClient,
+    application_id: str,
+    entitlement_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/applications/${application_id}/entitlements/${entitlement_id}/consume"
+    c.request(.Post, req_path, Option.None, audit_log_reason)?
+}
+
+/// `GET /applications/{application_id}/guilds/{guild_id}/commands` - auth.
+pub fn RestClient.list_guild_application_commands(
+    c: RestClient,
+    application_id: str,
+    guild_id: str,
+    with_localizations: Option<bool> = Option.None,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let query_pairs: Vec<(str, str)> = []
+    match with_localizations {
+        .Some(v) => query_pairs.push(("with_localizations", "${v}")),
+        .None => (),
+    }
+    let req_path: str = "/applications/${application_id}/guilds/${guild_id}/commands${discord.rest.query_suffix(query_pairs)}"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `PUT /applications/{application_id}/guilds/{guild_id}/commands` - auth.
+pub fn RestClient.bulk_set_guild_application_commands(
+    c: RestClient,
+    application_id: str,
+    guild_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/applications/${application_id}/guilds/${guild_id}/commands"
+    c.request(.Put, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `POST /applications/{application_id}/guilds/{guild_id}/commands` - auth.
+pub fn RestClient.create_guild_application_command(
+    c: RestClient,
+    application_id: str,
+    guild_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/applications/${application_id}/guilds/${guild_id}/commands"
+    c.request(.Post, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `GET /applications/{application_id}/guilds/{guild_id}/commands/permissions` - auth.
+pub fn RestClient.list_guild_application_command_permissions(
+    c: RestClient,
+    application_id: str,
+    guild_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/applications/${application_id}/guilds/${guild_id}/commands/permissions"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `GET /applications/{application_id}/guilds/{guild_id}/commands/{command_id}` - auth.
+pub fn RestClient.get_guild_application_command(
+    c: RestClient,
+    application_id: str,
+    guild_id: str,
+    command_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/applications/${application_id}/guilds/${guild_id}/commands/${command_id}"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `DELETE /applications/{application_id}/guilds/{guild_id}/commands/{command_id}` - auth.
+pub fn RestClient.delete_guild_application_command(
+    c: RestClient,
+    application_id: str,
+    guild_id: str,
+    command_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/applications/${application_id}/guilds/${guild_id}/commands/${command_id}"
+    c.request(.Delete, req_path, Option.None, audit_log_reason)?
+}
+
+/// `PATCH /applications/{application_id}/guilds/{guild_id}/commands/{command_id}` - auth.
+pub fn RestClient.update_guild_application_command(
+    c: RestClient,
+    application_id: str,
+    guild_id: str,
+    command_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/applications/${application_id}/guilds/${guild_id}/commands/${command_id}"
+    c.request(.Patch, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `GET /applications/{application_id}/guilds/{guild_id}/commands/{command_id}/permissions` - auth.
+pub fn RestClient.get_guild_application_command_permissions(
+    c: RestClient,
+    application_id: str,
+    guild_id: str,
+    command_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/applications/${application_id}/guilds/${guild_id}/commands/${command_id}/permissions"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `PUT /applications/{application_id}/guilds/{guild_id}/commands/{command_id}/permissions` - auth.
+pub fn RestClient.set_guild_application_command_permissions(
+    c: RestClient,
+    application_id: str,
+    guild_id: str,
+    command_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/applications/${application_id}/guilds/${guild_id}/commands/${command_id}/permissions"
+    c.request(.Put, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `GET /applications/{application_id}/role-connections/metadata` - auth.
+pub fn RestClient.get_application_role_connections_metadata(
+    c: RestClient,
+    application_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/applications/${application_id}/role-connections/metadata"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `PUT /applications/{application_id}/role-connections/metadata` - auth.
+pub fn RestClient.update_application_role_connections_metadata(
+    c: RestClient,
+    application_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/applications/${application_id}/role-connections/metadata"
+    c.request(.Put, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `GET /channels/{channel_id}` - auth.
+pub fn RestClient.get_channel(
+    c: RestClient,
+    channel_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/channels/${channel_id}"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `DELETE /channels/{channel_id}` - auth.
+pub fn RestClient.delete_channel(
+    c: RestClient,
+    channel_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/channels/${channel_id}"
+    c.request(.Delete, req_path, Option.None, audit_log_reason)?
+}
+
+/// `PATCH /channels/{channel_id}` - auth.
+pub fn RestClient.update_channel(
+    c: RestClient,
+    channel_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/channels/${channel_id}"
+    c.request(.Patch, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `POST /channels/{channel_id}/followers` - auth.
+pub fn RestClient.follow_channel(
+    c: RestClient,
+    channel_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/channels/${channel_id}/followers"
+    c.request(.Post, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `GET /channels/{channel_id}/invites` - auth.
+pub fn RestClient.list_channel_invites(
+    c: RestClient,
+    channel_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/channels/${channel_id}/invites"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `POST /channels/{channel_id}/invites` - auth.
+/// Multipart: also accepts `multipart/form-data`; use `request_multipart` / `request_multipart_public` for files.
+pub fn RestClient.create_channel_invite(
+    c: RestClient,
+    channel_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/channels/${channel_id}/invites"
+    c.request(.Post, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `GET /channels/{channel_id}/messages` - auth.
+pub fn RestClient.list_messages(
+    c: RestClient,
+    channel_id: str,
+    around: Option<str> = Option.None,
+    before: Option<str> = Option.None,
+    after: Option<str> = Option.None,
+    limit: Option<i64> = Option.None,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let query_pairs: Vec<(str, str)> = []
+    match around {
+        .Some(v) => query_pairs.push(("around", v.clone())),
+        .None => (),
+    }
+    match before {
+        .Some(v) => query_pairs.push(("before", v.clone())),
+        .None => (),
+    }
+    match after {
+        .Some(v) => query_pairs.push(("after", v.clone())),
+        .None => (),
+    }
+    match limit {
+        .Some(v) => query_pairs.push(("limit", "${v}")),
+        .None => (),
+    }
+    let req_path: str = "/channels/${channel_id}/messages${discord.rest.query_suffix(query_pairs)}"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `POST /channels/{channel_id}/messages` - auth.
+/// Multipart: also accepts `multipart/form-data`; use `request_multipart` / `request_multipart_public` for files.
+pub fn RestClient.create_message(
+    c: RestClient,
+    channel_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/channels/${channel_id}/messages"
+    c.request(.Post, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `POST /channels/{channel_id}/messages/bulk-delete` - auth.
+pub fn RestClient.bulk_delete_messages(
+    c: RestClient,
+    channel_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/channels/${channel_id}/messages/bulk-delete"
+    c.request(.Post, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `GET /channels/{channel_id}/messages/pins` - auth.
+pub fn RestClient.list_pins(
+    c: RestClient,
+    channel_id: str,
+    before: Option<str> = Option.None,
+    limit: Option<i64> = Option.None,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let query_pairs: Vec<(str, str)> = []
+    match before {
+        .Some(v) => query_pairs.push(("before", v.clone())),
+        .None => (),
+    }
+    match limit {
+        .Some(v) => query_pairs.push(("limit", "${v}")),
+        .None => (),
+    }
+    let req_path: str = "/channels/${channel_id}/messages/pins${discord.rest.query_suffix(query_pairs)}"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `PUT /channels/{channel_id}/messages/pins/{message_id}` - auth.
+pub fn RestClient.create_pin(
+    c: RestClient,
+    channel_id: str,
+    message_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/channels/${channel_id}/messages/pins/${message_id}"
+    c.request(.Put, req_path, Option.None, audit_log_reason)?
+}
+
+/// `DELETE /channels/{channel_id}/messages/pins/{message_id}` - auth.
+pub fn RestClient.delete_pin(
+    c: RestClient,
+    channel_id: str,
+    message_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/channels/${channel_id}/messages/pins/${message_id}"
+    c.request(.Delete, req_path, Option.None, audit_log_reason)?
+}
+
+/// `GET /channels/{channel_id}/messages/{message_id}` - auth.
+pub fn RestClient.get_message(
+    c: RestClient,
+    channel_id: str,
+    message_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/channels/${channel_id}/messages/${message_id}"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `DELETE /channels/{channel_id}/messages/{message_id}` - auth.
+pub fn RestClient.delete_message(
+    c: RestClient,
+    channel_id: str,
+    message_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/channels/${channel_id}/messages/${message_id}"
+    c.request(.Delete, req_path, Option.None, audit_log_reason)?
+}
+
+/// `PATCH /channels/{channel_id}/messages/{message_id}` - auth.
+/// Multipart: also accepts `multipart/form-data`; use `request_multipart` / `request_multipart_public` for files.
+pub fn RestClient.update_message(
+    c: RestClient,
+    channel_id: str,
+    message_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/channels/${channel_id}/messages/${message_id}"
+    c.request(.Patch, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `POST /channels/{channel_id}/messages/{message_id}/crosspost` - auth.
+pub fn RestClient.crosspost_message(
+    c: RestClient,
+    channel_id: str,
+    message_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/channels/${channel_id}/messages/${message_id}/crosspost"
+    c.request(.Post, req_path, Option.None, audit_log_reason)?
+}
+
+/// `DELETE /channels/{channel_id}/messages/{message_id}/reactions` - auth.
+pub fn RestClient.delete_all_message_reactions(
+    c: RestClient,
+    channel_id: str,
+    message_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/channels/${channel_id}/messages/${message_id}/reactions"
+    c.request(.Delete, req_path, Option.None, audit_log_reason)?
+}
+
+/// `GET /channels/{channel_id}/messages/{message_id}/reactions/{emoji_name}` - auth.
+pub fn RestClient.list_message_reactions_by_emoji(
+    c: RestClient,
+    channel_id: str,
+    message_id: str,
+    emoji_name: str,
+    after: Option<str> = Option.None,
+    limit: Option<i64> = Option.None,
+    type: Option<i64> = Option.None,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let query_pairs: Vec<(str, str)> = []
+    match after {
+        .Some(v) => query_pairs.push(("after", v.clone())),
+        .None => (),
+    }
+    match limit {
+        .Some(v) => query_pairs.push(("limit", "${v}")),
+        .None => (),
+    }
+    match type {
+        .Some(v) => query_pairs.push(("type", "${v}")),
+        .None => (),
+    }
+    let req_path: str = "/channels/${channel_id}/messages/${message_id}/reactions/${emoji_name}${discord.rest.query_suffix(query_pairs)}"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `DELETE /channels/{channel_id}/messages/{message_id}/reactions/{emoji_name}` - auth.
+pub fn RestClient.delete_all_message_reactions_by_emoji(
+    c: RestClient,
+    channel_id: str,
+    message_id: str,
+    emoji_name: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/channels/${channel_id}/messages/${message_id}/reactions/${emoji_name}"
+    c.request(.Delete, req_path, Option.None, audit_log_reason)?
+}
+
+/// `PUT /channels/{channel_id}/messages/{message_id}/reactions/{emoji_name}/@me` - auth.
+pub fn RestClient.add_my_message_reaction(
+    c: RestClient,
+    channel_id: str,
+    message_id: str,
+    emoji_name: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/channels/${channel_id}/messages/${message_id}/reactions/${emoji_name}/@me"
+    c.request(.Put, req_path, Option.None, audit_log_reason)?
+}
+
+/// `DELETE /channels/{channel_id}/messages/{message_id}/reactions/{emoji_name}/@me` - auth.
+pub fn RestClient.delete_my_message_reaction(
+    c: RestClient,
+    channel_id: str,
+    message_id: str,
+    emoji_name: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/channels/${channel_id}/messages/${message_id}/reactions/${emoji_name}/@me"
+    c.request(.Delete, req_path, Option.None, audit_log_reason)?
+}
+
+/// `DELETE /channels/{channel_id}/messages/{message_id}/reactions/{emoji_name}/{user_id}` - auth.
+pub fn RestClient.delete_user_message_reaction(
+    c: RestClient,
+    channel_id: str,
+    message_id: str,
+    emoji_name: str,
+    user_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/channels/${channel_id}/messages/${message_id}/reactions/${emoji_name}/${user_id}"
+    c.request(.Delete, req_path, Option.None, audit_log_reason)?
+}
+
+/// `POST /channels/{channel_id}/messages/{message_id}/threads` - auth.
+pub fn RestClient.create_thread_from_message(
+    c: RestClient,
+    channel_id: str,
+    message_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/channels/${channel_id}/messages/${message_id}/threads"
+    c.request(.Post, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `GET /channels/{channel_id}/permissions/member/{user_id}` - auth. Returns the fully cascaded permissions for a member in this channel, applying their roles and...
+pub fn RestClient.get_channel_member_permissions(
+    c: RestClient,
+    channel_id: str,
+    user_id: str,
+    implicit: Option<bool> = Option.None,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let query_pairs: Vec<(str, str)> = []
+    match implicit {
+        .Some(v) => query_pairs.push(("implicit", "${v}")),
+        .None => (),
+    }
+    let req_path: str = "/channels/${channel_id}/permissions/member/${user_id}${discord.rest.query_suffix(query_pairs)}"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `GET /channels/{channel_id}/permissions/role/{role_id}` - auth. Returns the permissions a role grants in this channel, applying the channel's permission over...
+pub fn RestClient.get_channel_role_permissions(
+    c: RestClient,
+    channel_id: str,
+    role_id: str,
+    implicit: Option<bool> = Option.None,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let query_pairs: Vec<(str, str)> = []
+    match implicit {
+        .Some(v) => query_pairs.push(("implicit", "${v}")),
+        .None => (),
+    }
+    let req_path: str = "/channels/${channel_id}/permissions/role/${role_id}${discord.rest.query_suffix(query_pairs)}"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `PUT /channels/{channel_id}/permissions/{overwrite_id}` - auth.
+pub fn RestClient.set_channel_permission_overwrite(
+    c: RestClient,
+    channel_id: str,
+    overwrite_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/channels/${channel_id}/permissions/${overwrite_id}"
+    c.request(.Put, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `DELETE /channels/{channel_id}/permissions/{overwrite_id}` - auth.
+pub fn RestClient.delete_channel_permission_overwrite(
+    c: RestClient,
+    channel_id: str,
+    overwrite_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/channels/${channel_id}/permissions/${overwrite_id}"
+    c.request(.Delete, req_path, Option.None, audit_log_reason)?
+}
+
+/// `GET /channels/{channel_id}/pins` - auth.
+pub fn RestClient.deprecated_list_pins(
+    c: RestClient,
+    channel_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/channels/${channel_id}/pins"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `PUT /channels/{channel_id}/pins/{message_id}` - auth.
+pub fn RestClient.deprecated_create_pin(
+    c: RestClient,
+    channel_id: str,
+    message_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/channels/${channel_id}/pins/${message_id}"
+    c.request(.Put, req_path, Option.None, audit_log_reason)?
+}
+
+/// `DELETE /channels/{channel_id}/pins/{message_id}` - auth.
+pub fn RestClient.deprecated_delete_pin(
+    c: RestClient,
+    channel_id: str,
+    message_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/channels/${channel_id}/pins/${message_id}"
+    c.request(.Delete, req_path, Option.None, audit_log_reason)?
+}
+
+/// `GET /channels/{channel_id}/polls/{message_id}/answers/{answer_id}` - auth.
+pub fn RestClient.get_answer_voters(
+    c: RestClient,
+    channel_id: str,
+    message_id: str,
+    answer_id: str,
+    after: Option<str> = Option.None,
+    limit: Option<i64> = Option.None,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let query_pairs: Vec<(str, str)> = []
+    match after {
+        .Some(v) => query_pairs.push(("after", v.clone())),
+        .None => (),
+    }
+    match limit {
+        .Some(v) => query_pairs.push(("limit", "${v}")),
+        .None => (),
+    }
+    let req_path: str = "/channels/${channel_id}/polls/${message_id}/answers/${answer_id}${discord.rest.query_suffix(query_pairs)}"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `POST /channels/{channel_id}/polls/{message_id}/expire` - auth.
+pub fn RestClient.poll_expire(
+    c: RestClient,
+    channel_id: str,
+    message_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/channels/${channel_id}/polls/${message_id}/expire"
+    c.request(.Post, req_path, Option.None, audit_log_reason)?
+}
+
+/// `PUT /channels/{channel_id}/recipients/{user_id}` - auth.
+pub fn RestClient.add_group_dm_user(
+    c: RestClient,
+    channel_id: str,
+    user_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/channels/${channel_id}/recipients/${user_id}"
+    c.request(.Put, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `DELETE /channels/{channel_id}/recipients/{user_id}` - auth.
+pub fn RestClient.delete_group_dm_user(
+    c: RestClient,
+    channel_id: str,
+    user_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/channels/${channel_id}/recipients/${user_id}"
+    c.request(.Delete, req_path, Option.None, audit_log_reason)?
+}
+
+/// `POST /channels/{channel_id}/send-soundboard-sound` - auth.
+pub fn RestClient.send_soundboard_sound(
+    c: RestClient,
+    channel_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/channels/${channel_id}/send-soundboard-sound"
+    c.request(.Post, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `GET /channels/{channel_id}/thread-members` - auth.
+pub fn RestClient.list_thread_members(
+    c: RestClient,
+    channel_id: str,
+    with_member: Option<bool> = Option.None,
+    limit: Option<i64> = Option.None,
+    after: Option<str> = Option.None,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let query_pairs: Vec<(str, str)> = []
+    match with_member {
+        .Some(v) => query_pairs.push(("with_member", "${v}")),
+        .None => (),
+    }
+    match limit {
+        .Some(v) => query_pairs.push(("limit", "${v}")),
+        .None => (),
+    }
+    match after {
+        .Some(v) => query_pairs.push(("after", v.clone())),
+        .None => (),
+    }
+    let req_path: str = "/channels/${channel_id}/thread-members${discord.rest.query_suffix(query_pairs)}"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `PUT /channels/{channel_id}/thread-members/@me` - auth.
+pub fn RestClient.join_thread(
+    c: RestClient,
+    channel_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/channels/${channel_id}/thread-members/@me"
+    c.request(.Put, req_path, Option.None, audit_log_reason)?
+}
+
+/// `DELETE /channels/{channel_id}/thread-members/@me` - auth.
+pub fn RestClient.leave_thread(
+    c: RestClient,
+    channel_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/channels/${channel_id}/thread-members/@me"
+    c.request(.Delete, req_path, Option.None, audit_log_reason)?
+}
+
+/// `GET /channels/{channel_id}/thread-members/{user_id}` - auth.
+pub fn RestClient.get_thread_member(
+    c: RestClient,
+    channel_id: str,
+    user_id: str,
+    with_member: Option<bool> = Option.None,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let query_pairs: Vec<(str, str)> = []
+    match with_member {
+        .Some(v) => query_pairs.push(("with_member", "${v}")),
+        .None => (),
+    }
+    let req_path: str = "/channels/${channel_id}/thread-members/${user_id}${discord.rest.query_suffix(query_pairs)}"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `PUT /channels/{channel_id}/thread-members/{user_id}` - auth.
+pub fn RestClient.add_thread_member(
+    c: RestClient,
+    channel_id: str,
+    user_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/channels/${channel_id}/thread-members/${user_id}"
+    c.request(.Put, req_path, Option.None, audit_log_reason)?
+}
+
+/// `DELETE /channels/{channel_id}/thread-members/{user_id}` - auth.
+pub fn RestClient.delete_thread_member(
+    c: RestClient,
+    channel_id: str,
+    user_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/channels/${channel_id}/thread-members/${user_id}"
+    c.request(.Delete, req_path, Option.None, audit_log_reason)?
+}
+
+/// `POST /channels/{channel_id}/threads` - auth.
+/// Multipart: also accepts `multipart/form-data`; use `request_multipart` / `request_multipart_public` for files.
+pub fn RestClient.create_thread(
+    c: RestClient,
+    channel_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/channels/${channel_id}/threads"
+    c.request(.Post, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `GET /channels/{channel_id}/threads/archived/private` - auth.
+pub fn RestClient.list_private_archived_threads(
+    c: RestClient,
+    channel_id: str,
+    before: Option<str> = Option.None,
+    limit: Option<i64> = Option.None,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let query_pairs: Vec<(str, str)> = []
+    match before {
+        .Some(v) => query_pairs.push(("before", v.clone())),
+        .None => (),
+    }
+    match limit {
+        .Some(v) => query_pairs.push(("limit", "${v}")),
+        .None => (),
+    }
+    let req_path: str = "/channels/${channel_id}/threads/archived/private${discord.rest.query_suffix(query_pairs)}"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `GET /channels/{channel_id}/threads/archived/public` - auth.
+pub fn RestClient.list_public_archived_threads(
+    c: RestClient,
+    channel_id: str,
+    before: Option<str> = Option.None,
+    limit: Option<i64> = Option.None,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let query_pairs: Vec<(str, str)> = []
+    match before {
+        .Some(v) => query_pairs.push(("before", v.clone())),
+        .None => (),
+    }
+    match limit {
+        .Some(v) => query_pairs.push(("limit", "${v}")),
+        .None => (),
+    }
+    let req_path: str = "/channels/${channel_id}/threads/archived/public${discord.rest.query_suffix(query_pairs)}"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `GET /channels/{channel_id}/threads/search` - auth.
+pub fn RestClient.thread_search(
+    c: RestClient,
+    channel_id: str,
+    name: Option<str> = Option.None,
+    slop: Option<i64> = Option.None,
+    min_id: Option<str> = Option.None,
+    max_id: Option<str> = Option.None,
+    tag: Option<str> = Option.None,
+    tag_setting: Option<str> = Option.None,
+    archived: Option<bool> = Option.None,
+    sort_by: Option<str> = Option.None,
+    sort_order: Option<str> = Option.None,
+    limit: Option<i64> = Option.None,
+    offset: Option<i64> = Option.None,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let query_pairs: Vec<(str, str)> = []
+    match name {
+        .Some(v) => query_pairs.push(("name", v.clone())),
+        .None => (),
+    }
+    match slop {
+        .Some(v) => query_pairs.push(("slop", "${v}")),
+        .None => (),
+    }
+    match min_id {
+        .Some(v) => query_pairs.push(("min_id", v.clone())),
+        .None => (),
+    }
+    match max_id {
+        .Some(v) => query_pairs.push(("max_id", v.clone())),
+        .None => (),
+    }
+    match tag {
+        .Some(v) => query_pairs.push(("tag", v.clone())),
+        .None => (),
+    }
+    match tag_setting {
+        .Some(v) => query_pairs.push(("tag_setting", v.clone())),
+        .None => (),
+    }
+    match archived {
+        .Some(v) => query_pairs.push(("archived", "${v}")),
+        .None => (),
+    }
+    match sort_by {
+        .Some(v) => query_pairs.push(("sort_by", v.clone())),
+        .None => (),
+    }
+    match sort_order {
+        .Some(v) => query_pairs.push(("sort_order", v.clone())),
+        .None => (),
+    }
+    match limit {
+        .Some(v) => query_pairs.push(("limit", "${v}")),
+        .None => (),
+    }
+    match offset {
+        .Some(v) => query_pairs.push(("offset", "${v}")),
+        .None => (),
+    }
+    let req_path: str = "/channels/${channel_id}/threads/search${discord.rest.query_suffix(query_pairs)}"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `POST /channels/{channel_id}/typing` - auth.
+pub fn RestClient.trigger_typing_indicator(
+    c: RestClient,
+    channel_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/channels/${channel_id}/typing"
+    c.request(.Post, req_path, Option.None, audit_log_reason)?
+}
+
+/// `GET /channels/{channel_id}/users/@me/threads/archived/private` - auth.
+pub fn RestClient.list_my_private_archived_threads(
+    c: RestClient,
+    channel_id: str,
+    before: Option<str> = Option.None,
+    limit: Option<i64> = Option.None,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let query_pairs: Vec<(str, str)> = []
+    match before {
+        .Some(v) => query_pairs.push(("before", v.clone())),
+        .None => (),
+    }
+    match limit {
+        .Some(v) => query_pairs.push(("limit", "${v}")),
+        .None => (),
+    }
+    let req_path: str = "/channels/${channel_id}/users/@me/threads/archived/private${discord.rest.query_suffix(query_pairs)}"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `PUT /channels/{channel_id}/voice-status` - auth. Set a voice channel's status.
+pub fn RestClient.update_voice_channel_status(
+    c: RestClient,
+    channel_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/channels/${channel_id}/voice-status"
+    c.request(.Put, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `GET /channels/{channel_id}/webhooks` - auth.
+pub fn RestClient.list_channel_webhooks(
+    c: RestClient,
+    channel_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/channels/${channel_id}/webhooks"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `POST /channels/{channel_id}/webhooks` - auth.
+pub fn RestClient.create_webhook(
+    c: RestClient,
+    channel_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/channels/${channel_id}/webhooks"
+    c.request(.Post, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `GET /gateway` - optional auth.
+pub fn RestClient.get_gateway(
+    c: RestClient,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/gateway"
+    c.request_auto(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `GET /gateway/bot` - auth.
+pub fn RestClient.get_bot_gateway(
+    c: RestClient,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/gateway/bot"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `GET /guilds/templates/{code}` - optional auth.
+pub fn RestClient.get_guild_template(
+    c: RestClient,
+    code: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/templates/${code}"
+    c.request_auto(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `GET /guilds/{guild_id}` - auth.
+pub fn RestClient.get_guild(
+    c: RestClient,
+    guild_id: str,
+    with_counts: Option<bool> = Option.None,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let query_pairs: Vec<(str, str)> = []
+    match with_counts {
+        .Some(v) => query_pairs.push(("with_counts", "${v}")),
+        .None => (),
+    }
+    let req_path: str = "/guilds/${guild_id}${discord.rest.query_suffix(query_pairs)}"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `PATCH /guilds/{guild_id}` - auth.
+pub fn RestClient.update_guild(
+    c: RestClient,
+    guild_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}"
+    c.request(.Patch, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `GET /guilds/{guild_id}/audit-logs` - auth.
+pub fn RestClient.list_guild_audit_log_entries(
+    c: RestClient,
+    guild_id: str,
+    user_id: Option<str> = Option.None,
+    target_id: Option<str> = Option.None,
+    action_type: Option<i64> = Option.None,
+    before: Option<str> = Option.None,
+    after: Option<str> = Option.None,
+    limit: Option<i64> = Option.None,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let query_pairs: Vec<(str, str)> = []
+    match user_id {
+        .Some(v) => query_pairs.push(("user_id", v.clone())),
+        .None => (),
+    }
+    match target_id {
+        .Some(v) => query_pairs.push(("target_id", v.clone())),
+        .None => (),
+    }
+    match action_type {
+        .Some(v) => query_pairs.push(("action_type", "${v}")),
+        .None => (),
+    }
+    match before {
+        .Some(v) => query_pairs.push(("before", v.clone())),
+        .None => (),
+    }
+    match after {
+        .Some(v) => query_pairs.push(("after", v.clone())),
+        .None => (),
+    }
+    match limit {
+        .Some(v) => query_pairs.push(("limit", "${v}")),
+        .None => (),
+    }
+    let req_path: str = "/guilds/${guild_id}/audit-logs${discord.rest.query_suffix(query_pairs)}"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `GET /guilds/{guild_id}/auto-moderation/rules` - auth.
+pub fn RestClient.list_auto_moderation_rules(
+    c: RestClient,
+    guild_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/auto-moderation/rules"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `POST /guilds/{guild_id}/auto-moderation/rules` - auth.
+pub fn RestClient.create_auto_moderation_rule(
+    c: RestClient,
+    guild_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/auto-moderation/rules"
+    c.request(.Post, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `GET /guilds/{guild_id}/auto-moderation/rules/{rule_id}` - auth.
+pub fn RestClient.get_auto_moderation_rule(
+    c: RestClient,
+    guild_id: str,
+    rule_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/auto-moderation/rules/${rule_id}"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `DELETE /guilds/{guild_id}/auto-moderation/rules/{rule_id}` - auth.
+pub fn RestClient.delete_auto_moderation_rule(
+    c: RestClient,
+    guild_id: str,
+    rule_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/auto-moderation/rules/${rule_id}"
+    c.request(.Delete, req_path, Option.None, audit_log_reason)?
+}
+
+/// `PATCH /guilds/{guild_id}/auto-moderation/rules/{rule_id}` - auth.
+pub fn RestClient.update_auto_moderation_rule(
+    c: RestClient,
+    guild_id: str,
+    rule_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/auto-moderation/rules/${rule_id}"
+    c.request(.Patch, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `GET /guilds/{guild_id}/bans` - auth.
+pub fn RestClient.list_guild_bans(
+    c: RestClient,
+    guild_id: str,
+    limit: Option<i64> = Option.None,
+    before: Option<str> = Option.None,
+    after: Option<str> = Option.None,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let query_pairs: Vec<(str, str)> = []
+    match limit {
+        .Some(v) => query_pairs.push(("limit", "${v}")),
+        .None => (),
+    }
+    match before {
+        .Some(v) => query_pairs.push(("before", v.clone())),
+        .None => (),
+    }
+    match after {
+        .Some(v) => query_pairs.push(("after", v.clone())),
+        .None => (),
+    }
+    let req_path: str = "/guilds/${guild_id}/bans${discord.rest.query_suffix(query_pairs)}"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `GET /guilds/{guild_id}/bans/{user_id}` - auth.
+pub fn RestClient.get_guild_ban(
+    c: RestClient,
+    guild_id: str,
+    user_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/bans/${user_id}"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `PUT /guilds/{guild_id}/bans/{user_id}` - auth.
+pub fn RestClient.ban_user_from_guild(
+    c: RestClient,
+    guild_id: str,
+    user_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/bans/${user_id}"
+    c.request(.Put, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `DELETE /guilds/{guild_id}/bans/{user_id}` - auth.
+pub fn RestClient.unban_user_from_guild(
+    c: RestClient,
+    guild_id: str,
+    user_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/bans/${user_id}"
+    c.request(.Delete, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `POST /guilds/{guild_id}/bulk-ban` - auth.
+pub fn RestClient.bulk_ban_users_from_guild(
+    c: RestClient,
+    guild_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/bulk-ban"
+    c.request(.Post, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `GET /guilds/{guild_id}/channels` - auth.
+pub fn RestClient.list_guild_channels(
+    c: RestClient,
+    guild_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/channels"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `POST /guilds/{guild_id}/channels` - auth.
+pub fn RestClient.create_guild_channel(
+    c: RestClient,
+    guild_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/channels"
+    c.request(.Post, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `PATCH /guilds/{guild_id}/channels` - auth.
+pub fn RestClient.bulk_update_guild_channels(
+    c: RestClient,
+    guild_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/channels"
+    c.request(.Patch, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `GET /guilds/{guild_id}/emojis` - auth.
+pub fn RestClient.list_guild_emojis(
+    c: RestClient,
+    guild_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/emojis"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `POST /guilds/{guild_id}/emojis` - auth.
+pub fn RestClient.create_guild_emoji(
+    c: RestClient,
+    guild_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/emojis"
+    c.request(.Post, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `GET /guilds/{guild_id}/emojis/{emoji_id}` - auth.
+pub fn RestClient.get_guild_emoji(
+    c: RestClient,
+    guild_id: str,
+    emoji_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/emojis/${emoji_id}"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `DELETE /guilds/{guild_id}/emojis/{emoji_id}` - auth.
+pub fn RestClient.delete_guild_emoji(
+    c: RestClient,
+    guild_id: str,
+    emoji_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/emojis/${emoji_id}"
+    c.request(.Delete, req_path, Option.None, audit_log_reason)?
+}
+
+/// `PATCH /guilds/{guild_id}/emojis/{emoji_id}` - auth.
+pub fn RestClient.update_guild_emoji(
+    c: RestClient,
+    guild_id: str,
+    emoji_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/emojis/${emoji_id}"
+    c.request(.Patch, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `PUT /guilds/{guild_id}/incident-actions` - auth. Modifies the incident actions of the guild
+pub fn RestClient.update_guild_incident_actions(
+    c: RestClient,
+    guild_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/incident-actions"
+    c.request(.Put, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `GET /guilds/{guild_id}/integrations` - auth.
+pub fn RestClient.list_guild_integrations(
+    c: RestClient,
+    guild_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/integrations"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `DELETE /guilds/{guild_id}/integrations/{integration_id}` - auth.
+pub fn RestClient.delete_guild_integration(
+    c: RestClient,
+    guild_id: str,
+    integration_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/integrations/${integration_id}"
+    c.request(.Delete, req_path, Option.None, audit_log_reason)?
+}
+
+/// `GET /guilds/{guild_id}/invites` - auth.
+pub fn RestClient.list_guild_invites(
+    c: RestClient,
+    guild_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/invites"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `GET /guilds/{guild_id}/members` - auth.
+pub fn RestClient.list_guild_members(
+    c: RestClient,
+    guild_id: str,
+    limit: Option<i64> = Option.None,
+    after: Option<str> = Option.None,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let query_pairs: Vec<(str, str)> = []
+    match limit {
+        .Some(v) => query_pairs.push(("limit", "${v}")),
+        .None => (),
+    }
+    match after {
+        .Some(v) => query_pairs.push(("after", v.clone())),
+        .None => (),
+    }
+    let req_path: str = "/guilds/${guild_id}/members${discord.rest.query_suffix(query_pairs)}"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `PATCH /guilds/{guild_id}/members/@me` - auth.
+pub fn RestClient.update_my_guild_member(
+    c: RestClient,
+    guild_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/members/@me"
+    c.request(.Patch, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `GET /guilds/{guild_id}/members/search` - auth.
+pub fn RestClient.search_guild_members(
+    c: RestClient,
+    guild_id: str,
+    query: str,
+    limit: Option<i64> = Option.None,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let query_pairs: Vec<(str, str)> = []
+    query_pairs.push(("query", query.clone()))
+    match limit {
+        .Some(v) => query_pairs.push(("limit", "${v}")),
+        .None => (),
+    }
+    let req_path: str = "/guilds/${guild_id}/members/search${discord.rest.query_suffix(query_pairs)}"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `GET /guilds/{guild_id}/members/{user_id}` - auth.
+pub fn RestClient.get_guild_member(
+    c: RestClient,
+    guild_id: str,
+    user_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/members/${user_id}"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `PUT /guilds/{guild_id}/members/{user_id}` - auth.
+pub fn RestClient.add_guild_member(
+    c: RestClient,
+    guild_id: str,
+    user_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/members/${user_id}"
+    c.request(.Put, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `DELETE /guilds/{guild_id}/members/{user_id}` - auth.
+pub fn RestClient.delete_guild_member(
+    c: RestClient,
+    guild_id: str,
+    user_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/members/${user_id}"
+    c.request(.Delete, req_path, Option.None, audit_log_reason)?
+}
+
+/// `PATCH /guilds/{guild_id}/members/{user_id}` - auth.
+pub fn RestClient.update_guild_member(
+    c: RestClient,
+    guild_id: str,
+    user_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/members/${user_id}"
+    c.request(.Patch, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `PUT /guilds/{guild_id}/members/{user_id}/roles/{role_id}` - auth.
+pub fn RestClient.add_guild_member_role(
+    c: RestClient,
+    guild_id: str,
+    user_id: str,
+    role_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/members/${user_id}/roles/${role_id}"
+    c.request(.Put, req_path, Option.None, audit_log_reason)?
+}
+
+/// `DELETE /guilds/{guild_id}/members/{user_id}/roles/{role_id}` - auth.
+pub fn RestClient.delete_guild_member_role(
+    c: RestClient,
+    guild_id: str,
+    user_id: str,
+    role_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/members/${user_id}/roles/${role_id}"
+    c.request(.Delete, req_path, Option.None, audit_log_reason)?
+}
+
+/// `GET /guilds/{guild_id}/messages/search` - auth.
+pub fn RestClient.guild_search(
+    c: RestClient,
+    guild_id: str,
+    sort_by: Option<str> = Option.None,
+    sort_order: Option<str> = Option.None,
+    content: Option<str> = Option.None,
+    slop: Option<i64> = Option.None,
+    author_id: Vec<str> = [],
+    author_type: Vec<str> = [],
+    mentions: Vec<str> = [],
+    mentions_role_id: Vec<str> = [],
+    replied_to_user_id: Vec<str> = [],
+    replied_to_message_id: Vec<str> = [],
+    mention_everyone: Option<bool> = Option.None,
+    min_id: Option<str> = Option.None,
+    max_id: Option<str> = Option.None,
+    limit: Option<i64> = Option.None,
+    offset: Option<i64> = Option.None,
+    has: Vec<str> = [],
+    link_hostname: Vec<str> = [],
+    embed_provider: Vec<str> = [],
+    embed_type: Vec<str> = [],
+    attachment_extension: Vec<str> = [],
+    attachment_filename: Vec<str> = [],
+    pinned: Option<bool> = Option.None,
+    include_nsfw: Option<bool> = Option.None,
+    channel_id: Vec<str> = [],
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let query_pairs: Vec<(str, str)> = []
+    match sort_by {
+        .Some(v) => query_pairs.push(("sort_by", v.clone())),
+        .None => (),
+    }
+    match sort_order {
+        .Some(v) => query_pairs.push(("sort_order", v.clone())),
+        .None => (),
+    }
+    match content {
+        .Some(v) => query_pairs.push(("content", v.clone())),
+        .None => (),
+    }
+    match slop {
+        .Some(v) => query_pairs.push(("slop", "${v}")),
+        .None => (),
+    }
+    for i in 0..author_id.len() {
+        query_pairs.push(("author_id", author_id[i].clone()))
+    }
+    for i in 0..author_type.len() {
+        query_pairs.push(("author_type", author_type[i].clone()))
+    }
+    for i in 0..mentions.len() {
+        query_pairs.push(("mentions", mentions[i].clone()))
+    }
+    for i in 0..mentions_role_id.len() {
+        query_pairs.push(("mentions_role_id", mentions_role_id[i].clone()))
+    }
+    for i in 0..replied_to_user_id.len() {
+        query_pairs.push(("replied_to_user_id", replied_to_user_id[i].clone()))
+    }
+    for i in 0..replied_to_message_id.len() {
+        query_pairs.push(("replied_to_message_id", replied_to_message_id[i].clone()))
+    }
+    match mention_everyone {
+        .Some(v) => query_pairs.push(("mention_everyone", "${v}")),
+        .None => (),
+    }
+    match min_id {
+        .Some(v) => query_pairs.push(("min_id", v.clone())),
+        .None => (),
+    }
+    match max_id {
+        .Some(v) => query_pairs.push(("max_id", v.clone())),
+        .None => (),
+    }
+    match limit {
+        .Some(v) => query_pairs.push(("limit", "${v}")),
+        .None => (),
+    }
+    match offset {
+        .Some(v) => query_pairs.push(("offset", "${v}")),
+        .None => (),
+    }
+    for i in 0..has.len() {
+        query_pairs.push(("has", has[i].clone()))
+    }
+    for i in 0..link_hostname.len() {
+        query_pairs.push(("link_hostname", link_hostname[i].clone()))
+    }
+    for i in 0..embed_provider.len() {
+        query_pairs.push(("embed_provider", embed_provider[i].clone()))
+    }
+    for i in 0..embed_type.len() {
+        query_pairs.push(("embed_type", embed_type[i].clone()))
+    }
+    for i in 0..attachment_extension.len() {
+        query_pairs.push(("attachment_extension", attachment_extension[i].clone()))
+    }
+    for i in 0..attachment_filename.len() {
+        query_pairs.push(("attachment_filename", attachment_filename[i].clone()))
+    }
+    match pinned {
+        .Some(v) => query_pairs.push(("pinned", "${v}")),
+        .None => (),
+    }
+    match include_nsfw {
+        .Some(v) => query_pairs.push(("include_nsfw", "${v}")),
+        .None => (),
+    }
+    for i in 0..channel_id.len() {
+        query_pairs.push(("channel_id", channel_id[i].clone()))
+    }
+    let req_path: str = "/guilds/${guild_id}/messages/search${discord.rest.query_suffix(query_pairs)}"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `GET /guilds/{guild_id}/new-member-welcome` - auth.
+pub fn RestClient.get_guild_new_member_welcome(
+    c: RestClient,
+    guild_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/new-member-welcome"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `GET /guilds/{guild_id}/onboarding` - auth.
+pub fn RestClient.get_guilds_onboarding(
+    c: RestClient,
+    guild_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/onboarding"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `PUT /guilds/{guild_id}/onboarding` - auth.
+pub fn RestClient.put_guilds_onboarding(
+    c: RestClient,
+    guild_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/onboarding"
+    c.request(.Put, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `GET /guilds/{guild_id}/permissions/member/{user_id}` - auth. Returns the fully cascaded guild-level permissions for a member, applying all of their roles...
+pub fn RestClient.get_guild_member_permissions(
+    c: RestClient,
+    guild_id: str,
+    user_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/permissions/member/${user_id}"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `GET /guilds/{guild_id}/permissions/role/{role_id}` - auth. Returns the permissions a role grants at the guild level, combining the role's own permission...
+pub fn RestClient.get_guild_role_permissions(
+    c: RestClient,
+    guild_id: str,
+    role_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/permissions/role/${role_id}"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `GET /guilds/{guild_id}/preview` - auth.
+pub fn RestClient.get_guild_preview(
+    c: RestClient,
+    guild_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/preview"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `GET /guilds/{guild_id}/prune` - auth.
+pub fn RestClient.preview_prune_guild(
+    c: RestClient,
+    guild_id: str,
+    days: Option<i64> = Option.None,
+    include_roles: Option<str> = Option.None,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let query_pairs: Vec<(str, str)> = []
+    match days {
+        .Some(v) => query_pairs.push(("days", "${v}")),
+        .None => (),
+    }
+    match include_roles {
+        .Some(v) => query_pairs.push(("include_roles", v.clone())),
+        .None => (),
+    }
+    let req_path: str = "/guilds/${guild_id}/prune${discord.rest.query_suffix(query_pairs)}"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `POST /guilds/{guild_id}/prune` - auth.
+pub fn RestClient.prune_guild(
+    c: RestClient,
+    guild_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/prune"
+    c.request(.Post, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `GET /guilds/{guild_id}/regions` - auth.
+pub fn RestClient.list_guild_voice_regions(
+    c: RestClient,
+    guild_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/regions"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `GET /guilds/{guild_id}/requests` - auth. List join requests for guild, optionally filtered by application status
+pub fn RestClient.get_guild_join_requests(
+    c: RestClient,
+    guild_id: str,
+    status: Option<str> = Option.None,
+    limit: Option<i64> = Option.None,
+    before: Option<str> = Option.None,
+    after: Option<str> = Option.None,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let query_pairs: Vec<(str, str)> = []
+    match status {
+        .Some(v) => query_pairs.push(("status", v.clone())),
+        .None => (),
+    }
+    match limit {
+        .Some(v) => query_pairs.push(("limit", "${v}")),
+        .None => (),
+    }
+    match before {
+        .Some(v) => query_pairs.push(("before", v.clone())),
+        .None => (),
+    }
+    match after {
+        .Some(v) => query_pairs.push(("after", v.clone())),
+        .None => (),
+    }
+    let req_path: str = "/guilds/${guild_id}/requests${discord.rest.query_suffix(query_pairs)}"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `PATCH /guilds/{guild_id}/requests/{request_id}` - auth. Approve or reject guild join request
+pub fn RestClient.action_guild_join_request(
+    c: RestClient,
+    guild_id: str,
+    request_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/requests/${request_id}"
+    c.request(.Patch, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `GET /guilds/{guild_id}/roles` - auth.
+pub fn RestClient.list_guild_roles(
+    c: RestClient,
+    guild_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/roles"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `POST /guilds/{guild_id}/roles` - auth.
+pub fn RestClient.create_guild_role(
+    c: RestClient,
+    guild_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/roles"
+    c.request(.Post, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `PATCH /guilds/{guild_id}/roles` - auth.
+pub fn RestClient.bulk_update_guild_roles(
+    c: RestClient,
+    guild_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/roles"
+    c.request(.Patch, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `GET /guilds/{guild_id}/roles/member-counts` - auth.
+pub fn RestClient.guild_role_member_counts(
+    c: RestClient,
+    guild_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/roles/member-counts"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `GET /guilds/{guild_id}/roles/{role_id}` - auth.
+pub fn RestClient.get_guild_role(
+    c: RestClient,
+    guild_id: str,
+    role_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/roles/${role_id}"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `DELETE /guilds/{guild_id}/roles/{role_id}` - auth.
+pub fn RestClient.delete_guild_role(
+    c: RestClient,
+    guild_id: str,
+    role_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/roles/${role_id}"
+    c.request(.Delete, req_path, Option.None, audit_log_reason)?
+}
+
+/// `PATCH /guilds/{guild_id}/roles/{role_id}` - auth.
+pub fn RestClient.update_guild_role(
+    c: RestClient,
+    guild_id: str,
+    role_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/roles/${role_id}"
+    c.request(.Patch, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `GET /guilds/{guild_id}/scheduled-events` - auth.
+pub fn RestClient.list_guild_scheduled_events(
+    c: RestClient,
+    guild_id: str,
+    with_user_count: Option<bool> = Option.None,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let query_pairs: Vec<(str, str)> = []
+    match with_user_count {
+        .Some(v) => query_pairs.push(("with_user_count", "${v}")),
+        .None => (),
+    }
+    let req_path: str = "/guilds/${guild_id}/scheduled-events${discord.rest.query_suffix(query_pairs)}"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `POST /guilds/{guild_id}/scheduled-events` - auth.
+pub fn RestClient.create_guild_scheduled_event(
+    c: RestClient,
+    guild_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/scheduled-events"
+    c.request(.Post, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `GET /guilds/{guild_id}/scheduled-events/{guild_scheduled_event_id}` - auth.
+pub fn RestClient.get_guild_scheduled_event(
+    c: RestClient,
+    guild_id: str,
+    guild_scheduled_event_id: str,
+    with_user_count: Option<bool> = Option.None,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let query_pairs: Vec<(str, str)> = []
+    match with_user_count {
+        .Some(v) => query_pairs.push(("with_user_count", "${v}")),
+        .None => (),
+    }
+    let req_path: str = "/guilds/${guild_id}/scheduled-events/${guild_scheduled_event_id}${discord.rest.query_suffix(query_pairs)}"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `DELETE /guilds/{guild_id}/scheduled-events/{guild_scheduled_event_id}` - auth.
+pub fn RestClient.delete_guild_scheduled_event(
+    c: RestClient,
+    guild_id: str,
+    guild_scheduled_event_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/scheduled-events/${guild_scheduled_event_id}"
+    c.request(.Delete, req_path, Option.None, audit_log_reason)?
+}
+
+/// `PATCH /guilds/{guild_id}/scheduled-events/{guild_scheduled_event_id}` - auth.
+pub fn RestClient.update_guild_scheduled_event(
+    c: RestClient,
+    guild_id: str,
+    guild_scheduled_event_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/scheduled-events/${guild_scheduled_event_id}"
+    c.request(.Patch, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `POST /guilds/{guild_id}/scheduled-events/{guild_scheduled_event_id}/exceptions` - auth. Create an exception to a recurring guild scheduled event
+pub fn RestClient.create_guild_scheduled_event_exception(
+    c: RestClient,
+    guild_id: str,
+    guild_scheduled_event_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/scheduled-events/${guild_scheduled_event_id}/exceptions"
+    c.request(.Post, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `DELETE /guilds/{guild_id}/scheduled-events/{guild_scheduled_event_id}/exceptions/{exception_id}` - auth. Delete an exception to a recurring guild scheduled event
+pub fn RestClient.delete_guild_scheduled_event_exception(
+    c: RestClient,
+    guild_id: str,
+    guild_scheduled_event_id: str,
+    exception_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/scheduled-events/${guild_scheduled_event_id}/exceptions/${exception_id}"
+    c.request(.Delete, req_path, Option.None, audit_log_reason)?
+}
+
+/// `PATCH /guilds/{guild_id}/scheduled-events/{guild_scheduled_event_id}/exceptions/{exception_id}` - auth. Modify an exception to a recurring guild scheduled event
+pub fn RestClient.update_guild_scheduled_event_exception(
+    c: RestClient,
+    guild_id: str,
+    guild_scheduled_event_id: str,
+    exception_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/scheduled-events/${guild_scheduled_event_id}/exceptions/${exception_id}"
+    c.request(.Patch, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `GET /guilds/{guild_id}/scheduled-events/{guild_scheduled_event_id}/users` - auth.
+pub fn RestClient.list_guild_scheduled_event_users(
+    c: RestClient,
+    guild_id: str,
+    guild_scheduled_event_id: str,
+    with_member: Option<bool> = Option.None,
+    limit: Option<i64> = Option.None,
+    before: Option<str> = Option.None,
+    after: Option<str> = Option.None,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let query_pairs: Vec<(str, str)> = []
+    match with_member {
+        .Some(v) => query_pairs.push(("with_member", "${v}")),
+        .None => (),
+    }
+    match limit {
+        .Some(v) => query_pairs.push(("limit", "${v}")),
+        .None => (),
+    }
+    match before {
+        .Some(v) => query_pairs.push(("before", v.clone())),
+        .None => (),
+    }
+    match after {
+        .Some(v) => query_pairs.push(("after", v.clone())),
+        .None => (),
+    }
+    let req_path: str = "/guilds/${guild_id}/scheduled-events/${guild_scheduled_event_id}/users${discord.rest.query_suffix(query_pairs)}"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `GET /guilds/{guild_id}/scheduled-events/{guild_scheduled_event_id}/users/counts` - auth. Get the count of users subscribed to a guild scheduled event
+pub fn RestClient.count_guild_scheduled_event_users(
+    c: RestClient,
+    guild_id: str,
+    guild_scheduled_event_id: str,
+    guild_scheduled_event_exception_ids: Vec<str> = [],
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let query_pairs: Vec<(str, str)> = []
+    for i in 0..guild_scheduled_event_exception_ids.len() {
+        query_pairs.push(("guild_scheduled_event_exception_ids", guild_scheduled_event_exception_ids[i].clone()))
+    }
+    let req_path: str = "/guilds/${guild_id}/scheduled-events/${guild_scheduled_event_id}/users/counts${discord.rest.query_suffix(query_pairs)}"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `GET /guilds/{guild_id}/scheduled-events/{guild_scheduled_event_id}/{guild_scheduled_event_exception_id}/users` - auth. Get a list of users subscribed to a guild scheduled event exception
+pub fn RestClient.list_guild_scheduled_event_exception_users(
+    c: RestClient,
+    guild_id: str,
+    guild_scheduled_event_id: str,
+    guild_scheduled_event_exception_id: str,
+    with_member: Option<bool> = Option.None,
+    limit: Option<i64> = Option.None,
+    before: Option<str> = Option.None,
+    after: Option<str> = Option.None,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let query_pairs: Vec<(str, str)> = []
+    match with_member {
+        .Some(v) => query_pairs.push(("with_member", "${v}")),
+        .None => (),
+    }
+    match limit {
+        .Some(v) => query_pairs.push(("limit", "${v}")),
+        .None => (),
+    }
+    match before {
+        .Some(v) => query_pairs.push(("before", v.clone())),
+        .None => (),
+    }
+    match after {
+        .Some(v) => query_pairs.push(("after", v.clone())),
+        .None => (),
+    }
+    let req_path: str = "/guilds/${guild_id}/scheduled-events/${guild_scheduled_event_id}/${guild_scheduled_event_exception_id}/users${discord.rest.query_suffix(query_pairs)}"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `GET /guilds/{guild_id}/soundboard-sounds` - auth.
+pub fn RestClient.list_guild_soundboard_sounds(
+    c: RestClient,
+    guild_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/soundboard-sounds"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `POST /guilds/{guild_id}/soundboard-sounds` - auth.
+pub fn RestClient.create_guild_soundboard_sound(
+    c: RestClient,
+    guild_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/soundboard-sounds"
+    c.request(.Post, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `GET /guilds/{guild_id}/soundboard-sounds/{sound_id}` - auth.
+pub fn RestClient.get_guild_soundboard_sound(
+    c: RestClient,
+    guild_id: str,
+    sound_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/soundboard-sounds/${sound_id}"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `DELETE /guilds/{guild_id}/soundboard-sounds/{sound_id}` - auth.
+pub fn RestClient.delete_guild_soundboard_sound(
+    c: RestClient,
+    guild_id: str,
+    sound_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/soundboard-sounds/${sound_id}"
+    c.request(.Delete, req_path, Option.None, audit_log_reason)?
+}
+
+/// `PATCH /guilds/{guild_id}/soundboard-sounds/{sound_id}` - auth.
+pub fn RestClient.update_guild_soundboard_sound(
+    c: RestClient,
+    guild_id: str,
+    sound_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/soundboard-sounds/${sound_id}"
+    c.request(.Patch, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `GET /guilds/{guild_id}/stickers` - auth.
+pub fn RestClient.list_guild_stickers(
+    c: RestClient,
+    guild_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/stickers"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `POST /guilds/{guild_id}/stickers` - auth.
+/// Multipart only: `body` is the JSON `payload_json` part; use `request_multipart` / `request_multipart_public` for files.
+pub fn RestClient.create_guild_sticker(
+    c: RestClient,
+    guild_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/stickers"
+    c.request(.Post, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `GET /guilds/{guild_id}/stickers/{sticker_id}` - auth.
+pub fn RestClient.get_guild_sticker(
+    c: RestClient,
+    guild_id: str,
+    sticker_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/stickers/${sticker_id}"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `DELETE /guilds/{guild_id}/stickers/{sticker_id}` - auth.
+pub fn RestClient.delete_guild_sticker(
+    c: RestClient,
+    guild_id: str,
+    sticker_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/stickers/${sticker_id}"
+    c.request(.Delete, req_path, Option.None, audit_log_reason)?
+}
+
+/// `PATCH /guilds/{guild_id}/stickers/{sticker_id}` - auth.
+pub fn RestClient.update_guild_sticker(
+    c: RestClient,
+    guild_id: str,
+    sticker_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/stickers/${sticker_id}"
+    c.request(.Patch, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `GET /guilds/{guild_id}/templates` - auth.
+pub fn RestClient.list_guild_templates(
+    c: RestClient,
+    guild_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/templates"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `POST /guilds/{guild_id}/templates` - auth.
+pub fn RestClient.create_guild_template(
+    c: RestClient,
+    guild_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/templates"
+    c.request(.Post, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `PUT /guilds/{guild_id}/templates/{code}` - auth.
+pub fn RestClient.sync_guild_template(
+    c: RestClient,
+    guild_id: str,
+    code: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/templates/${code}"
+    c.request(.Put, req_path, Option.None, audit_log_reason)?
+}
+
+/// `DELETE /guilds/{guild_id}/templates/{code}` - auth.
+pub fn RestClient.delete_guild_template(
+    c: RestClient,
+    guild_id: str,
+    code: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/templates/${code}"
+    c.request(.Delete, req_path, Option.None, audit_log_reason)?
+}
+
+/// `PATCH /guilds/{guild_id}/templates/{code}` - auth.
+pub fn RestClient.update_guild_template(
+    c: RestClient,
+    guild_id: str,
+    code: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/templates/${code}"
+    c.request(.Patch, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `GET /guilds/{guild_id}/threads/active` - auth.
+pub fn RestClient.get_active_guild_threads(
+    c: RestClient,
+    guild_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/threads/active"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `GET /guilds/{guild_id}/vanity-url` - auth.
+pub fn RestClient.get_guild_vanity_url(
+    c: RestClient,
+    guild_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/vanity-url"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `GET /guilds/{guild_id}/voice-states/@me` - auth.
+pub fn RestClient.get_self_voice_state(
+    c: RestClient,
+    guild_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/voice-states/@me"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `PATCH /guilds/{guild_id}/voice-states/@me` - auth.
+pub fn RestClient.update_self_voice_state(
+    c: RestClient,
+    guild_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/voice-states/@me"
+    c.request(.Patch, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `GET /guilds/{guild_id}/voice-states/{user_id}` - auth.
+pub fn RestClient.get_voice_state(
+    c: RestClient,
+    guild_id: str,
+    user_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/voice-states/${user_id}"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `PATCH /guilds/{guild_id}/voice-states/{user_id}` - auth.
+pub fn RestClient.update_voice_state(
+    c: RestClient,
+    guild_id: str,
+    user_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/voice-states/${user_id}"
+    c.request(.Patch, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `GET /guilds/{guild_id}/webhooks` - auth.
+pub fn RestClient.get_guild_webhooks(
+    c: RestClient,
+    guild_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/webhooks"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `GET /guilds/{guild_id}/welcome-screen` - auth.
+pub fn RestClient.get_guild_welcome_screen(
+    c: RestClient,
+    guild_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/welcome-screen"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `PATCH /guilds/{guild_id}/welcome-screen` - auth.
+pub fn RestClient.update_guild_welcome_screen(
+    c: RestClient,
+    guild_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/welcome-screen"
+    c.request(.Patch, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `GET /guilds/{guild_id}/widget` - auth.
+pub fn RestClient.get_guild_widget_settings(
+    c: RestClient,
+    guild_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/widget"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `PATCH /guilds/{guild_id}/widget` - auth.
+pub fn RestClient.update_guild_widget_settings(
+    c: RestClient,
+    guild_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/widget"
+    c.request(.Patch, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `GET /guilds/{guild_id}/widget.json` - optional auth.
+pub fn RestClient.get_guild_widget(
+    c: RestClient,
+    guild_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/guilds/${guild_id}/widget.json"
+    c.request_auto(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `GET /guilds/{guild_id}/widget.png` - optional auth.
+pub fn RestClient.get_guild_widget_png(
+    c: RestClient,
+    guild_id: str,
+    style: Option<str> = Option.None,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let query_pairs: Vec<(str, str)> = []
+    match style {
+        .Some(v) => query_pairs.push(("style", v.clone())),
+        .None => (),
+    }
+    let req_path: str = "/guilds/${guild_id}/widget.png${discord.rest.query_suffix(query_pairs)}"
+    c.request_auto(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `POST /interactions/{interaction_id}/{interaction_token}/callback` - optional auth.
+/// Multipart: also accepts `multipart/form-data`; use `request_multipart` / `request_multipart_public` for files.
+pub fn RestClient.create_interaction_response(
+    c: RestClient,
+    interaction_id: str,
+    interaction_token: str,
+    body: str,
+    with_response: Option<bool> = Option.None,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let query_pairs: Vec<(str, str)> = []
+    match with_response {
+        .Some(v) => query_pairs.push(("with_response", "${v}")),
+        .None => (),
+    }
+    let req_path: str = "/interactions/${interaction_id}/${interaction_token}/callback${discord.rest.query_suffix(query_pairs)}"
+    c.request_auto(.Post, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `GET /invites/{code}` - optional auth.
+pub fn RestClient.invite_resolve(
+    c: RestClient,
+    code: str,
+    with_counts: Option<bool> = Option.None,
+    guild_scheduled_event_id: Option<str> = Option.None,
+    target_channel_id: Option<str> = Option.None,
+    target_message_id: Option<str> = Option.None,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let query_pairs: Vec<(str, str)> = []
+    match with_counts {
+        .Some(v) => query_pairs.push(("with_counts", "${v}")),
+        .None => (),
+    }
+    match guild_scheduled_event_id {
+        .Some(v) => query_pairs.push(("guild_scheduled_event_id", v.clone())),
+        .None => (),
+    }
+    match target_channel_id {
+        .Some(v) => query_pairs.push(("target_channel_id", v.clone())),
+        .None => (),
+    }
+    match target_message_id {
+        .Some(v) => query_pairs.push(("target_message_id", v.clone())),
+        .None => (),
+    }
+    let req_path: str = "/invites/${code}${discord.rest.query_suffix(query_pairs)}"
+    c.request_auto(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `DELETE /invites/{code}` - auth.
+pub fn RestClient.invite_revoke(
+    c: RestClient,
+    code: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/invites/${code}"
+    c.request(.Delete, req_path, Option.None, audit_log_reason)?
+}
+
+/// `GET /invites/{code}/target-users` - auth. Get the target users for an invite.
+pub fn RestClient.get_invite_target_users(
+    c: RestClient,
+    code: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/invites/${code}/target-users"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `PUT /invites/{code}/target-users` - auth. Update the target users for an existing invite.
+/// Multipart only: `body` is the JSON `payload_json` part; use `request_multipart` / `request_multipart_public` for files.
+pub fn RestClient.update_invite_target_users(
+    c: RestClient,
+    code: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/invites/${code}/target-users"
+    c.request(.Put, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `POST /invites/{code}/target-users/bulk-add` - auth. Add multiple target users to an existing invite.
+pub fn RestClient.bulk_add_invite_target_users(
+    c: RestClient,
+    code: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/invites/${code}/target-users/bulk-add"
+    c.request(.Post, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `POST /invites/{code}/target-users/bulk-delete` - auth. Remove multiple target users from an existing invite.
+pub fn RestClient.bulk_remove_invite_target_users(
+    c: RestClient,
+    code: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/invites/${code}/target-users/bulk-delete"
+    c.request(.Post, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `GET /invites/{code}/target-users/job-status` - auth. Get the target users job status for an invite.
+pub fn RestClient.get_invite_target_users_job_status(
+    c: RestClient,
+    code: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/invites/${code}/target-users/job-status"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `PUT /invites/{code}/target-users/{user_id}` - auth. Add a target user to an existing invite.
+pub fn RestClient.add_invite_target_user(
+    c: RestClient,
+    code: str,
+    user_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/invites/${code}/target-users/${user_id}"
+    c.request(.Put, req_path, Option.None, audit_log_reason)?
+}
+
+/// `DELETE /invites/{code}/target-users/{user_id}` - auth. Remove a target user from an existing invite.
+pub fn RestClient.remove_invite_target_user(
+    c: RestClient,
+    code: str,
+    user_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/invites/${code}/target-users/${user_id}"
+    c.request(.Delete, req_path, Option.None, audit_log_reason)?
+}
+
+/// `PUT /lobbies` - auth.
+pub fn RestClient.create_or_join_lobby(
+    c: RestClient,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/lobbies"
+    c.request(.Put, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `POST /lobbies` - auth.
+pub fn RestClient.create_lobby(
+    c: RestClient,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/lobbies"
+    c.request(.Post, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `GET /lobbies/{lobby_id}` - auth.
+pub fn RestClient.get_lobby(
+    c: RestClient,
+    lobby_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/lobbies/${lobby_id}"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `DELETE /lobbies/{lobby_id}` - auth. Deletes the specified lobby if it exists.
+pub fn RestClient.delete_lobby(
+    c: RestClient,
+    lobby_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/lobbies/${lobby_id}"
+    c.request(.Delete, req_path, Option.None, audit_log_reason)?
+}
+
+/// `PATCH /lobbies/{lobby_id}` - auth.
+pub fn RestClient.edit_lobby(
+    c: RestClient,
+    lobby_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/lobbies/${lobby_id}"
+    c.request(.Patch, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `PATCH /lobbies/{lobby_id}/channel-linking` - auth.
+pub fn RestClient.edit_lobby_channel_link(
+    c: RestClient,
+    lobby_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/lobbies/${lobby_id}/channel-linking"
+    c.request(.Patch, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `DELETE /lobbies/{lobby_id}/members/@me` - auth.
+pub fn RestClient.leave_lobby(
+    c: RestClient,
+    lobby_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/lobbies/${lobby_id}/members/@me"
+    c.request(.Delete, req_path, Option.None, audit_log_reason)?
+}
+
+/// `POST /lobbies/{lobby_id}/members/@me/invites` - auth.
+pub fn RestClient.create_linked_lobby_guild_invite_for_self(
+    c: RestClient,
+    lobby_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/lobbies/${lobby_id}/members/@me/invites"
+    c.request(.Post, req_path, Option.None, audit_log_reason)?
+}
+
+/// `POST /lobbies/{lobby_id}/members/bulk` - auth.
+pub fn RestClient.bulk_update_lobby_members(
+    c: RestClient,
+    lobby_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/lobbies/${lobby_id}/members/bulk"
+    c.request(.Post, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `PUT /lobbies/{lobby_id}/members/{user_id}` - auth.
+pub fn RestClient.add_lobby_member(
+    c: RestClient,
+    lobby_id: str,
+    user_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/lobbies/${lobby_id}/members/${user_id}"
+    c.request(.Put, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `DELETE /lobbies/{lobby_id}/members/{user_id}` - auth.
+pub fn RestClient.delete_lobby_member(
+    c: RestClient,
+    lobby_id: str,
+    user_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/lobbies/${lobby_id}/members/${user_id}"
+    c.request(.Delete, req_path, Option.None, audit_log_reason)?
+}
+
+/// `POST /lobbies/{lobby_id}/members/{user_id}/invites` - auth.
+pub fn RestClient.create_linked_lobby_guild_invite_for_user(
+    c: RestClient,
+    lobby_id: str,
+    user_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/lobbies/${lobby_id}/members/${user_id}/invites"
+    c.request(.Post, req_path, Option.None, audit_log_reason)?
+}
+
+/// `GET /lobbies/{lobby_id}/messages` - auth.
+pub fn RestClient.get_lobby_messages(
+    c: RestClient,
+    lobby_id: str,
+    limit: Option<i64> = Option.None,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let query_pairs: Vec<(str, str)> = []
+    match limit {
+        .Some(v) => query_pairs.push(("limit", "${v}")),
+        .None => (),
+    }
+    let req_path: str = "/lobbies/${lobby_id}/messages${discord.rest.query_suffix(query_pairs)}"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `POST /lobbies/{lobby_id}/messages` - auth.
+/// Multipart: also accepts `multipart/form-data`; use `request_multipart` / `request_multipart_public` for files.
+pub fn RestClient.create_lobby_message(
+    c: RestClient,
+    lobby_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/lobbies/${lobby_id}/messages"
+    c.request(.Post, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `PUT /lobbies/{lobby_id}/messages/{message_id}/moderation-metadata` - auth. Update the external moderation metadata for a lobby message.
+/// Multipart: also accepts `multipart/form-data`; use `request_multipart` / `request_multipart_public` for files.
+pub fn RestClient.update_lobby_message_external_moderation_metadata(
+    c: RestClient,
+    lobby_id: str,
+    message_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/lobbies/${lobby_id}/messages/${message_id}/moderation-metadata"
+    c.request(.Put, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `GET /oauth2/@me` - auth.
+pub fn RestClient.get_my_oauth2_authorization(
+    c: RestClient,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/oauth2/@me"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `GET /oauth2/applications/@me` - auth.
+pub fn RestClient.get_my_oauth2_application(
+    c: RestClient,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/oauth2/applications/@me"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `GET /oauth2/keys` - optional auth.
+pub fn RestClient.get_public_keys(
+    c: RestClient,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/oauth2/keys"
+    c.request_auto(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `GET /oauth2/userinfo` - auth.
+pub fn RestClient.get_openid_connect_userinfo(
+    c: RestClient,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/oauth2/userinfo"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `PUT /partner-sdk/dms/{user_id_1}/{user_id_2}/messages/{message_id}/moderation-metadata` - auth. Update the external moderation metadata for a user message (DM).
+/// Multipart: also accepts `multipart/form-data`; use `request_multipart` / `request_multipart_public` for files.
+pub fn RestClient.update_user_message_external_moderation_metadata(
+    c: RestClient,
+    user_id_1: str,
+    user_id_2: str,
+    message_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/partner-sdk/dms/${user_id_1}/${user_id_2}/messages/${message_id}/moderation-metadata"
+    c.request(.Put, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `POST /partner-sdk/provisional-accounts/unmerge` - optional auth.
+pub fn RestClient.partner_sdk_unmerge_provisional_account(
+    c: RestClient,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/partner-sdk/provisional-accounts/unmerge"
+    c.request_auto(.Post, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `POST /partner-sdk/provisional-accounts/unmerge/bot` - auth.
+pub fn RestClient.bot_partner_sdk_unmerge_provisional_account(
+    c: RestClient,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/partner-sdk/provisional-accounts/unmerge/bot"
+    c.request(.Post, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `POST /partner-sdk/token` - optional auth.
+pub fn RestClient.partner_sdk_token(
+    c: RestClient,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/partner-sdk/token"
+    c.request_auto(.Post, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `POST /partner-sdk/token/bot` - auth.
+pub fn RestClient.bot_partner_sdk_token(
+    c: RestClient,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/partner-sdk/token/bot"
+    c.request(.Post, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `GET /skus/{sku_id}/subscriptions` - auth. Returns all subscriptions containing the SKU, filtered by user.
+pub fn RestClient.get_sku_subscriptions(
+    c: RestClient,
+    sku_id: str,
+    before: Option<str> = Option.None,
+    after: Option<str> = Option.None,
+    limit: Option<i64> = Option.None,
+    user_id: Option<str> = Option.None,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let query_pairs: Vec<(str, str)> = []
+    match before {
+        .Some(v) => query_pairs.push(("before", v.clone())),
+        .None => (),
+    }
+    match after {
+        .Some(v) => query_pairs.push(("after", v.clone())),
+        .None => (),
+    }
+    match limit {
+        .Some(v) => query_pairs.push(("limit", "${v}")),
+        .None => (),
+    }
+    match user_id {
+        .Some(v) => query_pairs.push(("user_id", v.clone())),
+        .None => (),
+    }
+    let req_path: str = "/skus/${sku_id}/subscriptions${discord.rest.query_suffix(query_pairs)}"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `GET /skus/{sku_id}/subscriptions/{subscription_id}` - auth. Get a subscription by its ID.
+pub fn RestClient.get_sku_subscription(
+    c: RestClient,
+    sku_id: str,
+    subscription_id: str,
+    user_id: Option<str> = Option.None,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let query_pairs: Vec<(str, str)> = []
+    match user_id {
+        .Some(v) => query_pairs.push(("user_id", v.clone())),
+        .None => (),
+    }
+    let req_path: str = "/skus/${sku_id}/subscriptions/${subscription_id}${discord.rest.query_suffix(query_pairs)}"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `GET /soundboard-default-sounds` - auth.
+pub fn RestClient.get_soundboard_default_sounds(
+    c: RestClient,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/soundboard-default-sounds"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `POST /stage-instances` - auth.
+pub fn RestClient.create_stage_instance(
+    c: RestClient,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/stage-instances"
+    c.request(.Post, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `GET /stage-instances/{channel_id}` - auth.
+pub fn RestClient.get_stage_instance(
+    c: RestClient,
+    channel_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/stage-instances/${channel_id}"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `DELETE /stage-instances/{channel_id}` - auth.
+pub fn RestClient.delete_stage_instance(
+    c: RestClient,
+    channel_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/stage-instances/${channel_id}"
+    c.request(.Delete, req_path, Option.None, audit_log_reason)?
+}
+
+/// `PATCH /stage-instances/{channel_id}` - auth.
+pub fn RestClient.update_stage_instance(
+    c: RestClient,
+    channel_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/stage-instances/${channel_id}"
+    c.request(.Patch, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `GET /sticker-packs` - optional auth.
+pub fn RestClient.list_sticker_packs(
+    c: RestClient,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/sticker-packs"
+    c.request_auto(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `GET /sticker-packs/{pack_id}` - auth.
+pub fn RestClient.get_sticker_pack(
+    c: RestClient,
+    pack_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/sticker-packs/${pack_id}"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `GET /stickers/{sticker_id}` - auth.
+pub fn RestClient.get_sticker(
+    c: RestClient,
+    sticker_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/stickers/${sticker_id}"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `GET /users/@me` - auth.
+pub fn RestClient.get_my_user(
+    c: RestClient,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/users/@me"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `PATCH /users/@me` - auth.
+pub fn RestClient.update_my_user(
+    c: RestClient,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/users/@me"
+    c.request(.Patch, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `GET /users/@me/applications/{application_id}/entitlements` - auth.
+pub fn RestClient.get_current_user_application_entitlements(
+    c: RestClient,
+    application_id: str,
+    sku_ids: Option<str> = Option.None,
+    exclude_consumed: Option<bool> = Option.None,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let query_pairs: Vec<(str, str)> = []
+    match sku_ids {
+        .Some(v) => query_pairs.push(("sku_ids", v.clone())),
+        .None => (),
+    }
+    match exclude_consumed {
+        .Some(v) => query_pairs.push(("exclude_consumed", "${v}")),
+        .None => (),
+    }
+    let req_path: str = "/users/@me/applications/${application_id}/entitlements${discord.rest.query_suffix(query_pairs)}"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `GET /users/@me/applications/{application_id}/role-connection` - auth.
+pub fn RestClient.get_application_user_role_connection(
+    c: RestClient,
+    application_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/users/@me/applications/${application_id}/role-connection"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `PUT /users/@me/applications/{application_id}/role-connection` - auth.
+pub fn RestClient.update_application_user_role_connection(
+    c: RestClient,
+    application_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/users/@me/applications/${application_id}/role-connection"
+    c.request(.Put, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `DELETE /users/@me/applications/{application_id}/role-connection` - auth.
+pub fn RestClient.delete_application_user_role_connection(
+    c: RestClient,
+    application_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/users/@me/applications/${application_id}/role-connection"
+    c.request(.Delete, req_path, Option.None, audit_log_reason)?
+}
+
+/// `POST /users/@me/channels` - auth.
+pub fn RestClient.create_dm(
+    c: RestClient,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/users/@me/channels"
+    c.request(.Post, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `GET /users/@me/connections` - auth.
+pub fn RestClient.list_my_connections(
+    c: RestClient,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/users/@me/connections"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `GET /users/@me/guilds` - auth.
+pub fn RestClient.list_my_guilds(
+    c: RestClient,
+    before: Option<str> = Option.None,
+    after: Option<str> = Option.None,
+    limit: Option<i64> = Option.None,
+    shard: Option<i64> = Option.None,
+    with_counts: Option<bool> = Option.None,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let query_pairs: Vec<(str, str)> = []
+    match before {
+        .Some(v) => query_pairs.push(("before", v.clone())),
+        .None => (),
+    }
+    match after {
+        .Some(v) => query_pairs.push(("after", v.clone())),
+        .None => (),
+    }
+    match limit {
+        .Some(v) => query_pairs.push(("limit", "${v}")),
+        .None => (),
+    }
+    match shard {
+        .Some(v) => query_pairs.push(("shard", "${v}")),
+        .None => (),
+    }
+    match with_counts {
+        .Some(v) => query_pairs.push(("with_counts", "${v}")),
+        .None => (),
+    }
+    let req_path: str = "/users/@me/guilds${discord.rest.query_suffix(query_pairs)}"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `DELETE /users/@me/guilds/{guild_id}` - auth.
+pub fn RestClient.leave_guild(
+    c: RestClient,
+    guild_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/users/@me/guilds/${guild_id}"
+    c.request(.Delete, req_path, Option.None, audit_log_reason)?
+}
+
+/// `GET /users/@me/guilds/{guild_id}/member` - auth.
+pub fn RestClient.get_my_guild_member(
+    c: RestClient,
+    guild_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/users/@me/guilds/${guild_id}/member"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `GET /users/{user_id}` - auth.
+pub fn RestClient.get_user(
+    c: RestClient,
+    user_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/users/${user_id}"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `GET /voice/regions` - auth.
+pub fn RestClient.list_voice_regions(
+    c: RestClient,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/voice/regions"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `GET /webhooks/{webhook_id}` - auth.
+pub fn RestClient.get_webhook(
+    c: RestClient,
+    webhook_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/webhooks/${webhook_id}"
+    c.request(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `DELETE /webhooks/{webhook_id}` - auth.
+pub fn RestClient.delete_webhook(
+    c: RestClient,
+    webhook_id: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/webhooks/${webhook_id}"
+    c.request(.Delete, req_path, Option.None, audit_log_reason)?
+}
+
+/// `PATCH /webhooks/{webhook_id}` - auth.
+pub fn RestClient.update_webhook(
+    c: RestClient,
+    webhook_id: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/webhooks/${webhook_id}"
+    c.request(.Patch, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `GET /webhooks/{webhook_id}/{webhook_token}` - optional auth.
+pub fn RestClient.get_webhook_by_token(
+    c: RestClient,
+    webhook_id: str,
+    webhook_token: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/webhooks/${webhook_id}/${webhook_token}"
+    c.request_auto(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `POST /webhooks/{webhook_id}/{webhook_token}` - optional auth.
+/// Multipart: also accepts `multipart/form-data`; use `request_multipart` / `request_multipart_public` for files.
+pub fn RestClient.execute_webhook(
+    c: RestClient,
+    webhook_id: str,
+    webhook_token: str,
+    body: str,
+    wait: Option<bool> = Option.None,
+    thread_id: Option<str> = Option.None,
+    with_components: Option<bool> = Option.None,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let query_pairs: Vec<(str, str)> = []
+    match wait {
+        .Some(v) => query_pairs.push(("wait", "${v}")),
+        .None => (),
+    }
+    match thread_id {
+        .Some(v) => query_pairs.push(("thread_id", v.clone())),
+        .None => (),
+    }
+    match with_components {
+        .Some(v) => query_pairs.push(("with_components", "${v}")),
+        .None => (),
+    }
+    let req_path: str = "/webhooks/${webhook_id}/${webhook_token}${discord.rest.query_suffix(query_pairs)}"
+    c.request_auto(.Post, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `DELETE /webhooks/{webhook_id}/{webhook_token}` - optional auth.
+pub fn RestClient.delete_webhook_by_token(
+    c: RestClient,
+    webhook_id: str,
+    webhook_token: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/webhooks/${webhook_id}/${webhook_token}"
+    c.request_auto(.Delete, req_path, Option.None, audit_log_reason)?
+}
+
+/// `PATCH /webhooks/{webhook_id}/{webhook_token}` - optional auth.
+pub fn RestClient.update_webhook_by_token(
+    c: RestClient,
+    webhook_id: str,
+    webhook_token: str,
+    body: str,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let req_path: str = "/webhooks/${webhook_id}/${webhook_token}"
+    c.request_auto(.Patch, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `POST /webhooks/{webhook_id}/{webhook_token}/github` - optional auth.
+pub fn RestClient.execute_github_compatible_webhook(
+    c: RestClient,
+    webhook_id: str,
+    webhook_token: str,
+    body: str,
+    wait: Option<bool> = Option.None,
+    thread_id: Option<str> = Option.None,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let query_pairs: Vec<(str, str)> = []
+    match wait {
+        .Some(v) => query_pairs.push(("wait", "${v}")),
+        .None => (),
+    }
+    match thread_id {
+        .Some(v) => query_pairs.push(("thread_id", v.clone())),
+        .None => (),
+    }
+    let req_path: str = "/webhooks/${webhook_id}/${webhook_token}/github${discord.rest.query_suffix(query_pairs)}"
+    c.request_auto(.Post, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `GET /webhooks/{webhook_id}/{webhook_token}/messages/@original` - optional auth.
+pub fn RestClient.get_original_webhook_message(
+    c: RestClient,
+    webhook_id: str,
+    webhook_token: str,
+    thread_id: Option<str> = Option.None,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let query_pairs: Vec<(str, str)> = []
+    match thread_id {
+        .Some(v) => query_pairs.push(("thread_id", v.clone())),
+        .None => (),
+    }
+    let req_path: str = "/webhooks/${webhook_id}/${webhook_token}/messages/@original${discord.rest.query_suffix(query_pairs)}"
+    c.request_auto(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `DELETE /webhooks/{webhook_id}/{webhook_token}/messages/@original` - optional auth.
+pub fn RestClient.delete_original_webhook_message(
+    c: RestClient,
+    webhook_id: str,
+    webhook_token: str,
+    thread_id: Option<str> = Option.None,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let query_pairs: Vec<(str, str)> = []
+    match thread_id {
+        .Some(v) => query_pairs.push(("thread_id", v.clone())),
+        .None => (),
+    }
+    let req_path: str = "/webhooks/${webhook_id}/${webhook_token}/messages/@original${discord.rest.query_suffix(query_pairs)}"
+    c.request_auto(.Delete, req_path, Option.None, audit_log_reason)?
+}
+
+/// `PATCH /webhooks/{webhook_id}/{webhook_token}/messages/@original` - optional auth.
+/// Multipart: also accepts `multipart/form-data`; use `request_multipart` / `request_multipart_public` for files.
+pub fn RestClient.update_original_webhook_message(
+    c: RestClient,
+    webhook_id: str,
+    webhook_token: str,
+    body: str,
+    thread_id: Option<str> = Option.None,
+    with_components: Option<bool> = Option.None,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let query_pairs: Vec<(str, str)> = []
+    match thread_id {
+        .Some(v) => query_pairs.push(("thread_id", v.clone())),
+        .None => (),
+    }
+    match with_components {
+        .Some(v) => query_pairs.push(("with_components", "${v}")),
+        .None => (),
+    }
+    let req_path: str = "/webhooks/${webhook_id}/${webhook_token}/messages/@original${discord.rest.query_suffix(query_pairs)}"
+    c.request_auto(.Patch, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `GET /webhooks/{webhook_id}/{webhook_token}/messages/{message_id}` - optional auth.
+pub fn RestClient.get_webhook_message(
+    c: RestClient,
+    webhook_id: str,
+    webhook_token: str,
+    message_id: str,
+    thread_id: Option<str> = Option.None,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let query_pairs: Vec<(str, str)> = []
+    match thread_id {
+        .Some(v) => query_pairs.push(("thread_id", v.clone())),
+        .None => (),
+    }
+    let req_path: str = "/webhooks/${webhook_id}/${webhook_token}/messages/${message_id}${discord.rest.query_suffix(query_pairs)}"
+    c.request_auto(.Get, req_path, Option.None, audit_log_reason)?
+}
+
+/// `DELETE /webhooks/{webhook_id}/{webhook_token}/messages/{message_id}` - optional auth.
+pub fn RestClient.delete_webhook_message(
+    c: RestClient,
+    webhook_id: str,
+    webhook_token: str,
+    message_id: str,
+    thread_id: Option<str> = Option.None,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let query_pairs: Vec<(str, str)> = []
+    match thread_id {
+        .Some(v) => query_pairs.push(("thread_id", v.clone())),
+        .None => (),
+    }
+    let req_path: str = "/webhooks/${webhook_id}/${webhook_token}/messages/${message_id}${discord.rest.query_suffix(query_pairs)}"
+    c.request_auto(.Delete, req_path, Option.None, audit_log_reason)?
+}
+
+/// `PATCH /webhooks/{webhook_id}/{webhook_token}/messages/{message_id}` - optional auth.
+/// Multipart: also accepts `multipart/form-data`; use `request_multipart` / `request_multipart_public` for files.
+pub fn RestClient.update_webhook_message(
+    c: RestClient,
+    webhook_id: str,
+    webhook_token: str,
+    message_id: str,
+    body: str,
+    thread_id: Option<str> = Option.None,
+    with_components: Option<bool> = Option.None,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let query_pairs: Vec<(str, str)> = []
+    match thread_id {
+        .Some(v) => query_pairs.push(("thread_id", v.clone())),
+        .None => (),
+    }
+    match with_components {
+        .Some(v) => query_pairs.push(("with_components", "${v}")),
+        .None => (),
+    }
+    let req_path: str = "/webhooks/${webhook_id}/${webhook_token}/messages/${message_id}${discord.rest.query_suffix(query_pairs)}"
+    c.request_auto(.Patch, req_path, Option.Some(body.clone()), audit_log_reason)?
+}
+
+/// `POST /webhooks/{webhook_id}/{webhook_token}/slack` - optional auth.
+/// Multipart: also accepts `multipart/form-data`; use `request_multipart` / `request_multipart_public` for files.
+pub fn RestClient.execute_slack_compatible_webhook(
+    c: RestClient,
+    webhook_id: str,
+    webhook_token: str,
+    body: str,
+    wait: Option<bool> = Option.None,
+    thread_id: Option<str> = Option.None,
+    audit_log_reason: str = "",
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let query_pairs: Vec<(str, str)> = []
+    match wait {
+        .Some(v) => query_pairs.push(("wait", "${v}")),
+        .None => (),
+    }
+    match thread_id {
+        .Some(v) => query_pairs.push(("thread_id", v.clone())),
+        .None => (),
+    }
+    let req_path: str = "/webhooks/${webhook_id}/${webhook_token}/slack${discord.rest.query_suffix(query_pairs)}"
+    c.request_auto(.Post, req_path, Option.Some(body.clone()), audit_log_reason)?
+}

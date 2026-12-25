@@ -1,0 +1,1253 @@
+/// Offline tests for `discord.builder` (payload builders, components, modals, commands,
+/// interaction payload helpers) and the interaction REST companions in `discord.rest`.
+namespace discord.builders_tests
+
+priv const STUB_MESSAGE_JSON: str = r#"{"id":"1","channel_id":"123","content":"hi","author":{"id":"42","username":"bot"}}"#
+
+// ---------------------------------------------------------------------------------------------
+// JSON inspection helpers
+// ---------------------------------------------------------------------------------------------
+
+priv fn parse_json(text: str) -> std.json.Value fails { std.json.Bad } {
+    std.json.Value.parse(text)?
+}
+
+priv fn has_key(v: std.json.Value, key: str) -> bool {
+    match v.get_view(key) {
+        .Some(_) => true,
+        .None => false,
+    }
+}
+
+priv fn str_at(v: std.json.Value, key: str) -> str {
+    match v.get_view(key) {
+        .Some(x) => x.as_str() ?? "",
+        .None => "",
+    }
+}
+
+priv fn u64_at(v: std.json.Value, key: str) -> Option<u64> {
+    match v.get_view(key) {
+        .Some(x) => x.as_u64(),
+        .None => .None,
+    }
+}
+
+priv fn f64_at(v: std.json.Value, key: str) -> Option<f64> {
+    match v.get_view(key) {
+        .Some(x) => x.as_f64(),
+        .None => .None,
+    }
+}
+
+priv fn bool_at(v: std.json.Value, key: str) -> Option<bool> {
+    match v.get_view(key) {
+        .Some(x) => x.as_bool(),
+        .None => .None,
+    }
+}
+
+priv fn len_at(v: std.json.Value, key: str) -> u64 {
+    match v.get_view(key) {
+        .Some(x) => x.len(),
+        .None => 0,
+    }
+}
+
+priv fn obj_at(v: std.json.Value, key: str) -> std.json.Value fails { std.NotFound } {
+    v.get(key)?
+}
+
+priv fn elem_at(v: std.json.Value, key: str, index: u64) -> std.json.Value fails { std.NotFound } {
+    let list: std.json.Value = v.get(key)?
+    list.at(index)?
+}
+
+priv fn str_at_index(list: std.json.Value, index: u64) -> Option<str> {
+    match list.at_view(index) {
+        .Some(x) => x.as_str(),
+        .None => .None,
+    }
+}
+
+priv fn u64_at_index(list: std.json.Value, index: u64) -> Option<u64> {
+    match list.at_view(index) {
+        .Some(x) => x.as_u64(),
+        .None => .None,
+    }
+}
+
+priv fn has_header(req: http.ClientRequest, name: str) -> bool {
+    match req.headers.get(name) {
+        .Some(_) => true,
+        .None => false,
+    }
+}
+
+priv fn body_is_empty(req: http.ClientRequest) -> bool {
+    match req.body {
+        http.ClientBody.Empty => true,
+        http.ClientBody.Bytes { .. } | http.ClientBody.Json { .. } | http.ClientBody.Text { .. } => false,
+    }
+}
+
+priv fn json_body_of(req: http.ClientRequest) -> Option<str> {
+    match req.body {
+        http.ClientBody.Json { data } => .Some(data.clone()),
+        http.ClientBody.Empty | http.ClientBody.Bytes { .. } | http.ClientBody.Text { .. } => .None,
+    }
+}
+
+priv fn bytes_body_of(req: http.ClientRequest) -> Option<Vec<u8>> {
+    match req.body {
+        http.ClientBody.Bytes { data } => .Some(data.clone()),
+        http.ClientBody.Empty | http.ClientBody.Json { .. } | http.ClientBody.Text { .. } => .None,
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// AllowedMentions
+// ---------------------------------------------------------------------------------------------
+
+test "AllowedMentions constructors emit valid sparse JSON" {
+    assert discord.builder.AllowedMentions.default().to_json() == "{}"
+    assert discord.builder.AllowedMentions.all().to_json() == r#"{"parse":["users","roles","everyone"]}"#
+    assert discord.builder.AllowedMentions.none().to_json() == r#"{"parse":[]}"#
+    assert discord.builder.AllowedMentions.everyone().to_json() == r#"{"parse":["everyone"]}"#
+    assert discord.builder.AllowedMentions.users(["1", "2"]).to_json() == r#"{"parse":[],"users":["1","2"]}"#
+    assert discord.builder.AllowedMentions.roles(["7"]).to_json() == r#"{"parse":[],"roles":["7"]}"#
+    assert discord.builder.AllowedMentions.none().replied_user(true).to_json() == r#"{"parse":[],"replied_user":true}"#
+    assert discord.builder.AllowedMentions.default().replied_user(false).to_json() == r#"{"replied_user":false}"#
+}
+
+test "AllowedMentions modifiers never emit conflicting parse and id lists" {
+    // all() + with_users drops "users" from parse (Discord rejects parse ["users"] + users [...]).
+    assert discord.builder.AllowedMentions.all().with_users(["1"]).to_json() == r#"{"parse":["roles","everyone"],"users":["1"]}"#
+    assert discord.builder.AllowedMentions.all().with_roles(["9"]).to_json() == r#"{"parse":["users","everyone"],"roles":["9"]}"#
+    assert discord.builder.AllowedMentions.users(["1"]).with_everyone().to_json() == r#"{"parse":["everyone"],"users":["1"]}"#
+    assert discord.builder.AllowedMentions.users(["1"]).with_roles(["9"]).to_json() == r#"{"parse":[],"users":["1"],"roles":["9"]}"#
+    assert discord.builder.AllowedMentions.everyone().with_roles(["9"]).to_json() == r#"{"parse":["everyone"],"roles":["9"]}"#
+    assert discord.builder.AllowedMentions.default().with_roles(["9"]).to_json() == r#"{"parse":[],"roles":["9"]}"#
+    assert discord.builder.AllowedMentions.default().with_users([]).to_json() == r#"{"parse":[]}"#
+    assert discord.builder.AllowedMentions.default().parse(["users", "roles"]).to_json() == r#"{"parse":["users","roles"]}"#
+    // parse() dedupes and still respects already-set lists.
+    assert discord.builder.AllowedMentions.default().with_users(["1"]).parse(["users", "users", "roles", "roles"]).to_json() == r#"{"parse":["roles"],"users":["1"]}"#
+    assert discord.builder.AllowedMentions.all().parse([]).to_json() == r#"{"parse":[]}"#
+}
+
+test "AllowedMentions is a comparable value type" {
+    assert discord.builder.AllowedMentions.none() == discord.builder.AllowedMentions.none()
+    assert discord.builder.AllowedMentions.all() != discord.builder.AllowedMentions.none()
+    assert discord.builder.AllowedMentions.users(["1"]).with_everyone() == discord.builder.AllowedMentions.everyone().with_users(["1"])
+}
+
+// ---------------------------------------------------------------------------------------------
+// EmbedBuilder
+// ---------------------------------------------------------------------------------------------
+
+test "EmbedBuilder emits sparse embed with every set block" {
+    let eb: discord.builder.EmbedBuilder = discord.builder.EmbedBuilder.new()
+        .title("Release")
+        .description("Notes for v1")
+        .url("https://example.com/release")
+        .color(5793266)
+        .timestamp("2026-12-24T00:00:00+00:00")
+        .field("Name", "First", false)
+        .field("Inline", "Second", true)
+        .author("Blood", "https://blood-lang.org", "https://blood-lang.org/icon.png")
+        .footer("footer text", "https://blood-lang.org/footer.png")
+        .image("https://example.com/image.png")
+        .thumbnail("https://example.com/thumb.png")
+    let text: str = eb.to_json()
+    assert !text.contains("null")
+    let root: std.json.Value = parse_json(text)?
+    assert str_at(root, "title") == "Release"
+    assert str_at(root, "description") == "Notes for v1"
+    assert str_at(root, "url") == "https://example.com/release"
+    assert u64_at(root, "color") == .Some(5793266)
+    assert str_at(root, "timestamp") == "2026-12-24T00:00:00+00:00"
+    assert !has_key(root, "type")
+    assert !has_key(root, "video")
+    assert !has_key(root, "provider")
+    assert root.len() == 10
+    let fields: std.json.Value = obj_at(root, "fields")?
+    assert fields.len() == 2
+    let f0: std.json.Value = fields.at(0)?
+    assert str_at(f0, "name") == "Name" && str_at(f0, "value") == "First"
+    assert !has_key(f0, "inline") && f0.len() == 2
+    let f1: std.json.Value = fields.at(1)?
+    assert str_at(f1, "name") == "Inline" && bool_at(f1, "inline") == .Some(true)
+    let author: std.json.Value = obj_at(root, "author")?
+    assert str_at(author, "name") == "Blood"
+    assert str_at(author, "url") == "https://blood-lang.org"
+    assert str_at(author, "icon_url") == "https://blood-lang.org/icon.png"
+    assert author.len() == 3
+    let footer: std.json.Value = obj_at(root, "footer")?
+    assert str_at(footer, "text") == "footer text"
+    assert str_at(footer, "icon_url") == "https://blood-lang.org/footer.png"
+    assert footer.len() == 2
+    let image: std.json.Value = obj_at(root, "image")?
+    assert str_at(image, "url") == "https://example.com/image.png" && image.len() == 1
+    let thumb: std.json.Value = obj_at(root, "thumbnail")?
+    assert str_at(thumb, "url") == "https://example.com/thumb.png" && thumb.len() == 1
+
+    let model: discord.model.Embed = eb.build()
+    assert model.title == .Some("Release")
+    assert model.description == .Some("Notes for v1")
+    assert model.url == .Some("https://example.com/release")
+    assert model.color == .Some(5793266)
+    assert model.kind is .None
+    assert model.fields.len() == 2
+    assert model.fields[0].inline == false && model.fields[1].inline == true
+    match model.author {
+        .Some(a) => assert a.name == "Blood" && a.url == .Some("https://blood-lang.org"),
+        .None => assert false,
+    }
+    match model.footer {
+        .Some(f) => assert f.text == "footer text" && f.icon_url == .Some("https://blood-lang.org/footer.png"),
+        .None => assert false,
+    }
+}
+
+test "EmbedBuilder empty and partial embeds omit unset fields" {
+    let empty: discord.builder.EmbedBuilder = discord.builder.EmbedBuilder.new()
+    assert empty.to_json() == "{}"
+    let model: discord.model.Embed = empty.build()
+    assert model.title is .None
+    assert model.color is .None
+    assert model.footer is .None
+    assert model.author is .None
+    assert model.image is .None
+    assert model.thumbnail is .None
+    assert model.fields.len() == 0
+
+    let partial: str = discord.builder.EmbedBuilder.new().title("Only title").to_json()
+    assert partial == r#"{"title":"Only title"}"#
+    let only_fields: str = discord.builder.EmbedBuilder.new().field("k", "v").to_json()
+    assert only_fields == r#"{"fields":[{"name":"k","value":"v"}]}"#
+    let zero_color: str = discord.builder.EmbedBuilder.new().color(0).to_json()
+    assert zero_color == r#"{"color":0}"#
+}
+
+test "EmbedBuilder clears blocks with empty strings and escapes text" {
+    let cleared: str = discord.builder.EmbedBuilder.new()
+        .title("x").title("")
+        .description("y").description("")
+        .url("u").url("")
+        .timestamp("t").timestamp("")
+        .author("A").author("")
+        .footer("F").footer("")
+        .image("i").image("")
+        .thumbnail("th").thumbnail("")
+        .to_json()
+    assert cleared == "{}"
+    let tricky: str = "quote \" slash \\ line\nbreak ✓"
+    let text: str = discord.builder.EmbedBuilder.new().title(tricky).footer(tricky).to_json()
+    assert !text.contains("null")
+    let root: std.json.Value = parse_json(text)?
+    assert str_at(root, "title") == tricky
+    let footer: std.json.Value = obj_at(root, "footer")?
+    assert str_at(footer, "text") == tricky
+    assert !has_key(footer, "icon_url") && footer.len() == 1
+}
+
+// ---------------------------------------------------------------------------------------------
+// Components
+// ---------------------------------------------------------------------------------------------
+
+test "button, link and premium builders emit exact sparse JSON" {
+    let primary: str = discord.builder.component_to_json(discord.builder.button("ok", "OK"))
+    assert primary == r#"{"type":2,"custom_id":"ok","style":1,"label":"OK"}"#
+    assert !primary.contains("null")
+    let root: std.json.Value = parse_json(primary)?
+    let absent_keys: Vec<str> = ["url", "emoji", "disabled", "sku_id", "placeholder", "options", "components", "min_values", "max_values"]
+    for key in absent_keys {
+        assert !has_key(root, key)
+    }
+    assert u64_at(root, "type") == .Some(2)
+    assert str_at(root, "custom_id") == "ok"
+    assert u64_at(root, "style") == .Some(1)
+    assert str_at(root, "label") == "OK"
+
+    assert discord.builder.component_to_json(discord.builder.button("del", "Delete", discord.builder.BUTTON_DANGER)) == r#"{"type":2,"custom_id":"del","style":4,"label":"Delete"}"#
+    let unlabeled: str = discord.builder.component_to_json(discord.builder.button("icon", "", discord.builder.BUTTON_SECONDARY))
+    assert unlabeled == r#"{"type":2,"custom_id":"icon","style":2}"#
+    assert !unlabeled.contains("label")
+
+    let link: str = discord.builder.component_to_json(discord.builder.link_button("Docs", "https://example.com"))
+    assert link == r#"{"type":2,"style":5,"label":"Docs","url":"https://example.com"}"#
+    let link_root: std.json.Value = parse_json(link)?
+    assert !has_key(link_root, "custom_id") && !has_key(link_root, "sku_id")
+
+    let premium: str = discord.builder.component_to_json(discord.builder.premium_button("sku_1"))
+    assert premium == r#"{"type":2,"style":6,"sku_id":"sku_1"}"#
+    let premium_labeled: str = discord.builder.component_to_json(discord.builder.premium_button("sku_1", "Buy"))
+    assert premium_labeled == r#"{"type":2,"style":6,"label":"Buy","sku_id":"sku_1"}"#
+}
+
+test "action_row nests components and manual fields stay sparse" {
+    let row: discord.model.Component = discord.builder.action_row([
+        discord.builder.button("yes", "Yes", discord.builder.BUTTON_SUCCESS),
+        discord.builder.button("no", "No", discord.builder.BUTTON_DANGER),
+        discord.builder.link_button("Docs", "https://example.com"),
+        discord.builder.premium_button("sku_1"),
+    ])
+    let text: str = discord.builder.component_to_json(row)
+    assert !text.contains("null")
+    let root: std.json.Value = parse_json(text)?
+    assert u64_at(root, "type") == .Some(1)
+    assert root.len() == 2
+    assert !has_key(root, "custom_id") && !has_key(root, "options")
+    assert len_at(root, "components") == 4
+    let c0: std.json.Value = elem_at(root, "components", 0)?
+    assert u64_at(c0, "style") == .Some(3) && str_at(c0, "custom_id") == "yes"
+    let c1: std.json.Value = elem_at(root, "components", 1)?
+    assert u64_at(c1, "style") == .Some(4) && str_at(c1, "custom_id") == "no"
+    let c2: std.json.Value = elem_at(root, "components", 2)?
+    assert u64_at(c2, "style") == .Some(5) && str_at(c2, "url") == "https://example.com" && !has_key(c2, "custom_id")
+    let c3: std.json.Value = elem_at(root, "components", 3)?
+    assert u64_at(c3, "style") == .Some(6) && str_at(c3, "sku_id") == "sku_1" && !has_key(c3, "label")
+
+    let manual: discord.model.Component = discord.model.Component {
+        kind: discord.builder.COMPONENT_BUTTON,
+        custom_id: .Some("fav"),
+        label: .Some("Fav"),
+        style: .Some(discord.builder.BUTTON_PRIMARY),
+        emoji: .Some(discord.model.Emoji { id: .Some("123"), name: .Some("star"), animated: true }),
+        disabled: true,
+    }
+    let manual_text: str = discord.builder.component_to_json(manual)
+    assert !manual_text.contains("null")
+    let mroot: std.json.Value = parse_json(manual_text)?
+    assert bool_at(mroot, "disabled") == .Some(true)
+    assert mroot.len() == 6
+    let emoji: std.json.Value = obj_at(mroot, "emoji")?
+    assert emoji.len() == 3
+    assert str_at(emoji, "id") == "123" && str_at(emoji, "name") == "star" && bool_at(emoji, "animated") == .Some(true)
+}
+
+test "string_select emits sparse options and defaults" {
+    let options: Vec<discord.model.SelectOption> = [
+        discord.builder.select_option("Red", "red", "Warm color"),
+        discord.builder.select_option("Blue", "blue", "", true, .Some(discord.model.Emoji { name: .Some("🔵") })),
+    ]
+    let text: str = discord.builder.component_to_json(discord.builder.string_select("color", options, "Pick one", 1, 2))
+    assert !text.contains("null")
+    let root: std.json.Value = parse_json(text)?
+    assert u64_at(root, "type") == .Some(3)
+    assert str_at(root, "custom_id") == "color"
+    assert str_at(root, "placeholder") == "Pick one"
+    assert u64_at(root, "min_values") == .Some(1)
+    assert u64_at(root, "max_values") == .Some(2)
+    let opts: std.json.Value = obj_at(root, "options")?
+    assert opts.len() == 2
+    let o0: std.json.Value = opts.at(0)?
+    assert str_at(o0, "label") == "Red" && str_at(o0, "value") == "red" && str_at(o0, "description") == "Warm color"
+    assert !has_key(o0, "default") && !has_key(o0, "emoji") && o0.len() == 3
+    let o1: std.json.Value = opts.at(1)?
+    assert str_at(o1, "label") == "Blue" && str_at(o1, "value") == "blue"
+    assert !has_key(o1, "description") && o1.len() == 4
+    assert bool_at(o1, "default") == .Some(true)
+    let emoji: std.json.Value = obj_at(o1, "emoji")?
+    assert emoji.len() == 1 && str_at(emoji, "name") == "🔵"
+    assert !has_key(emoji, "id") && !has_key(emoji, "animated")
+
+    let plain_text: str = discord.builder.component_to_json(discord.builder.string_select("pick", [discord.builder.select_option("A", "a")]))
+    let plain: std.json.Value = parse_json(plain_text)?
+    assert !has_key(plain, "placeholder")
+    assert u64_at(plain, "min_values") == .Some(1) && u64_at(plain, "max_values") == .Some(1)
+    let empty_opts: str = discord.builder.component_to_json(discord.builder.string_select("empty", []))
+    let empty_root: std.json.Value = parse_json(empty_opts)?
+    assert has_key(empty_root, "options") && len_at(empty_root, "options") == 0
+}
+
+test "user, role, mentionable and channel selects emit sparse components" {
+    let u: std.json.Value = parse_json(discord.builder.component_to_json(discord.builder.user_select("u", "Who?", 0, 3)))?
+    assert u64_at(u, "type") == .Some(5)
+    assert str_at(u, "custom_id") == "u" && str_at(u, "placeholder") == "Who?"
+    assert u64_at(u, "min_values") == .Some(0) && u64_at(u, "max_values") == .Some(3)
+    assert !has_key(u, "options") && !has_key(u, "channel_types") && !has_key(u, "label") && !has_key(u, "style")
+
+    let r: std.json.Value = parse_json(discord.builder.component_to_json(discord.builder.role_select("r")))?
+    assert u64_at(r, "type") == .Some(6) && !has_key(r, "placeholder")
+    assert u64_at(r, "min_values") == .Some(1) && u64_at(r, "max_values") == .Some(1)
+
+    let m: std.json.Value = parse_json(discord.builder.component_to_json(discord.builder.mentionable_select("m", "Pick")))?
+    assert u64_at(m, "type") == .Some(7) && str_at(m, "placeholder") == "Pick"
+
+    let ch_plain: std.json.Value = parse_json(discord.builder.component_to_json(discord.builder.channel_select("c")))?
+    assert u64_at(ch_plain, "type") == .Some(8) && !has_key(ch_plain, "channel_types") && !has_key(ch_plain, "placeholder")
+
+    let ch_text: str = discord.builder.component_to_json(discord.builder.channel_select("c", [0, 5], "Where?", 1, 2))
+    assert !ch_text.contains("null")
+    let ch: std.json.Value = parse_json(ch_text)?
+    let ct: std.json.Value = obj_at(ch, "channel_types")?
+    assert ct.len() == 2 && u64_at_index(ct, 0) == .Some(0) && u64_at_index(ct, 1) == .Some(5)
+    assert str_at(ch, "placeholder") == "Where?" && u64_at(ch, "max_values") == .Some(2)
+}
+
+test "text inputs emit sparse fields and omit zero lengths" {
+    let default_text: str = discord.builder.component_to_json(discord.builder.text_input("name", "Your name"))
+    assert default_text == r#"{"type":4,"custom_id":"name","style":1,"label":"Your name","required":true}"#
+    assert !default_text.contains("null")
+    let root: std.json.Value = parse_json(default_text)?
+    let absent_keys: Vec<str> = ["placeholder", "value", "min_length", "max_length", "disabled", "emoji"]
+    for key in absent_keys {
+        assert !has_key(root, key)
+    }
+
+    let full_text: str = discord.builder.component_to_json(discord.builder.text_input("bio", "Bio", discord.builder.TEXT_INPUT_PARAGRAPH, false, "Tell us", "hello", 5, 200))
+    assert !full_text.contains("null")
+    let full: std.json.Value = parse_json(full_text)?
+    assert u64_at(full, "type") == .Some(4)
+    assert str_at(full, "custom_id") == "bio" && str_at(full, "label") == "Bio"
+    assert u64_at(full, "style") == .Some(2) && bool_at(full, "required") == .Some(false)
+    assert str_at(full, "placeholder") == "Tell us" && str_at(full, "value") == "hello"
+    assert u64_at(full, "min_length") == .Some(5) && u64_at(full, "max_length") == .Some(200)
+    assert full.len() == 9
+}
+
+test "components_to_json emits a JSON array and handles empty input" {
+    assert discord.builder.components_to_json([]) == "[]"
+    let rows: Vec<discord.model.Component> = [
+        discord.builder.action_row([discord.builder.button("a", "A")]),
+        discord.builder.action_row([discord.builder.string_select("s", [discord.builder.select_option("X", "x")])]),
+    ]
+    let text: str = discord.builder.components_to_json(rows)
+    assert !text.contains("null")
+    let root: std.json.Value = parse_json(text)?
+    assert root.len() == 2
+    let r0: std.json.Value = root.at(0)?
+    assert u64_at(r0, "type") == .Some(1)
+    let b0: std.json.Value = elem_at(r0, "components", 0)?
+    assert str_at(b0, "custom_id") == "a"
+    let r1: std.json.Value = root.at(1)?
+    let s0: std.json.Value = elem_at(r1, "components", 0)?
+    assert u64_at(s0, "type") == .Some(3) && len_at(s0, "options") == 1
+}
+
+// ---------------------------------------------------------------------------------------------
+// ModalBuilder
+// ---------------------------------------------------------------------------------------------
+
+test "ModalBuilder places each convenience text input in its own action row" {
+    let modal: discord.builder.ModalBuilder = discord.builder.ModalBuilder.new("feedback", "Feedback")
+        .text_input("title", "Title")
+        .text_input("body", "Details", discord.builder.TEXT_INPUT_PARAGRAPH, false, "Tell us", "", 5, 200)
+    let text: str = modal.build()
+    assert !text.contains("null")
+    let root: std.json.Value = parse_json(text)?
+    assert str_at(root, "custom_id") == "feedback" && str_at(root, "title") == "Feedback"
+    assert root.len() == 3
+    let comps: std.json.Value = obj_at(root, "components")?
+    assert comps.len() == 2
+    let row0: std.json.Value = comps.at(0)?
+    assert u64_at(row0, "type") == .Some(1) && row0.len() == 2
+    let input0: std.json.Value = elem_at(row0, "components", 0)?
+    assert u64_at(input0, "type") == .Some(4)
+    assert str_at(input0, "custom_id") == "title" && str_at(input0, "label") == "Title"
+    assert u64_at(input0, "style") == .Some(1) && bool_at(input0, "required") == .Some(true)
+    assert !has_key(input0, "placeholder") && !has_key(input0, "value") && !has_key(input0, "min_length") && !has_key(input0, "max_length")
+    let row1: std.json.Value = comps.at(1)?
+    assert u64_at(row1, "type") == .Some(1)
+    let input1: std.json.Value = elem_at(row1, "components", 0)?
+    assert str_at(input1, "custom_id") == "body" && str_at(input1, "label") == "Details"
+    assert u64_at(input1, "style") == .Some(2) && bool_at(input1, "required") == .Some(false)
+    assert str_at(input1, "placeholder") == "Tell us" && !has_key(input1, "value")
+    assert u64_at(input1, "min_length") == .Some(5) && u64_at(input1, "max_length") == .Some(200)
+}
+
+test "ModalBuilder component and components append top-level components verbatim" {
+    let custom_row: discord.model.Component = discord.builder.action_row([
+        discord.builder.text_input("raw", "Raw input", discord.builder.TEXT_INPUT_PARAGRAPH, true, "", "prefill"),
+    ])
+    let modal: discord.builder.ModalBuilder = discord.builder.ModalBuilder.new("m", "M")
+        .component(custom_row)
+        .components([discord.builder.action_row([discord.builder.text_input("extra", "Extra")])])
+    let root: std.json.Value = parse_json(modal.build())?
+    assert len_at(root, "components") == 2
+    let row0: std.json.Value = elem_at(root, "components", 0)?
+    let in0: std.json.Value = elem_at(row0, "components", 0)?
+    assert str_at(in0, "custom_id") == "raw" && str_at(in0, "value") == "prefill" && !has_key(in0, "placeholder")
+    let row1: std.json.Value = elem_at(root, "components", 1)?
+    let in1: std.json.Value = elem_at(row1, "components", 0)?
+    assert str_at(in1, "custom_id") == "extra" && !has_key(in1, "value") && !has_key(in1, "placeholder")
+
+    // A bare text input passed to .component is emitted verbatim (no implicit wrapping).
+    let bare: str = discord.builder.ModalBuilder.new("m2", "M2").component(discord.builder.text_input("bare", "Bare")).build()
+    let bare_root: std.json.Value = parse_json(bare)?
+    let bare0: std.json.Value = elem_at(bare_root, "components", 0)?
+    assert u64_at(bare0, "type") == .Some(4)
+}
+
+// ---------------------------------------------------------------------------------------------
+// MessageBuilder JSON
+// ---------------------------------------------------------------------------------------------
+
+test "empty MessageBuilder builds {} and content clears with an empty string" {
+    assert discord.builder.MessageBuilder.new().build() == "{}"
+    assert discord.builder.MessageBuilder.new().content("hello").build() == r#"{"content":"hello"}"#
+    assert discord.builder.MessageBuilder.new().content("hello").content("").build() == "{}"
+}
+
+test "MessageBuilder flags combine and tts is explicit" {
+    let eph_text: str = discord.builder.MessageBuilder.new().content("hi").ephemeral().build()
+    let eph: std.json.Value = parse_json(eph_text)?
+    assert u64_at(eph, "flags") == .Some(64)
+    assert !eph_text.contains("null")
+    assert !has_key(eph, "tts") && !has_key(eph, "embeds") && !has_key(eph, "components")
+    assert eph.len() == 2
+
+    let combo: std.json.Value = parse_json(discord.builder.MessageBuilder.new().content("hi").ephemeral().suppress_embeds().silent().build())?
+    assert u64_at(combo, "flags") == .Some(4164)
+    let suppressed: std.json.Value = parse_json(discord.builder.MessageBuilder.new().suppress_embeds().build())?
+    assert u64_at(suppressed, "flags") == .Some(4)
+    let silent: std.json.Value = parse_json(discord.builder.MessageBuilder.new().silent().build())?
+    assert u64_at(silent, "flags") == .Some(4096)
+    let triple_ephemeral: std.json.Value = parse_json(discord.builder.MessageBuilder.new().ephemeral().ephemeral().build())?
+    assert u64_at(triple_ephemeral, "flags") == .Some(64)
+    let raw: std.json.Value = parse_json(discord.builder.MessageBuilder.new().flags(32768).build())?
+    assert u64_at(raw, "flags") == .Some(32768)
+
+    let tts_true: std.json.Value = parse_json(discord.builder.MessageBuilder.new().tts(true).build())?
+    assert bool_at(tts_true, "tts") == .Some(true)
+    let tts_false: std.json.Value = parse_json(discord.builder.MessageBuilder.new().tts(false).build())?
+    assert bool_at(tts_false, "tts") == .Some(false)
+}
+
+test "MessageBuilder embeds keep each embed sparse" {
+    let built: discord.model.Embed = discord.builder.EmbedBuilder.new().title("Builder embed").color(255).build()
+    let raw_embed: discord.model.Embed = discord.model.Embed { title: .Some("Raw embed") }
+    let text: str = discord.builder.MessageBuilder.new()
+        .embed_builder(discord.builder.EmbedBuilder.new().title("Builder embed").color(255))
+        .embed(raw_embed)
+        .build()
+    assert !text.contains("null")
+    let root: std.json.Value = parse_json(text)?
+    assert root.len() == 1
+    let embeds: std.json.Value = obj_at(root, "embeds")?
+    assert embeds.len() == 2
+    let e0: std.json.Value = embeds.at(0)?
+    assert e0.len() == 2 && str_at(e0, "title") == "Builder embed" && u64_at(e0, "color") == .Some(255)
+    let e1: std.json.Value = embeds.at(1)?
+    assert e1.len() == 1 && str_at(e1, "title") == "Raw embed"
+    assert built.title == .Some("Builder embed")
+
+    let many: std.json.Value = parse_json(discord.builder.MessageBuilder.new().embeds([discord.model.Embed { title: .Some("A") }, discord.model.Embed { description: .Some("B") }]).build())?
+    assert len_at(many, "embeds") == 2
+}
+
+test "MessageBuilder components, allowed mentions and reply stay sparse" {
+    let text: str = discord.builder.MessageBuilder.new()
+        .content("hello <@1>")
+        .component(discord.builder.action_row([discord.builder.button("go", "Go")]))
+        .components([discord.builder.action_row([discord.builder.user_select("u")])])
+        .allowed_mentions(discord.builder.AllowedMentions.none().replied_user(true))
+        .reply("999")
+        .build()
+    assert !text.contains("null")
+    let root: std.json.Value = parse_json(text)?
+    assert root.len() == 4
+    let comps: std.json.Value = obj_at(root, "components")?
+    assert comps.len() == 2
+    let row0: std.json.Value = comps.at(0)?
+    let btn: std.json.Value = elem_at(row0, "components", 0)?
+    assert str_at(btn, "custom_id") == "go" && u64_at(btn, "type") == .Some(2) && u64_at(btn, "style") == .Some(1)
+    let row1: std.json.Value = comps.at(1)?
+    let sel: std.json.Value = elem_at(row1, "components", 0)?
+    assert u64_at(sel, "type") == .Some(5)
+    let mentions: std.json.Value = obj_at(root, "allowed_mentions")?
+    assert mentions.len() == 2 && len_at(mentions, "parse") == 0 && bool_at(mentions, "replied_user") == .Some(true)
+    assert !has_key(mentions, "users") && !has_key(mentions, "roles")
+    let ref: std.json.Value = obj_at(root, "message_reference")?
+    assert ref.len() == 2
+    assert str_at(ref, "message_id") == "999" && bool_at(ref, "fail_if_not_exists") == .Some(false)
+    assert !has_key(ref, "channel_id")
+
+    let strict: std.json.Value = parse_json(discord.builder.MessageBuilder.new().content("x").reply("42", true).build())?
+    let strict_ref: std.json.Value = obj_at(strict, "message_reference")?
+    assert str_at(strict_ref, "message_id") == "42" && bool_at(strict_ref, "fail_if_not_exists") == .Some(true)
+
+    let restricted_text: str = discord.builder.MessageBuilder.new()
+        .content("x")
+        .allowed_mentions(discord.builder.AllowedMentions.all().with_users(["7"]))
+        .build()
+    let restricted: std.json.Value = parse_json(restricted_text)?
+    let am: std.json.Value = obj_at(restricted, "allowed_mentions")?
+    let parses: std.json.Value = obj_at(am, "parse")?
+    assert parses.len() == 2 && str_at_index(parses, 0) == .Some("roles") && str_at_index(parses, 1) == .Some("everyone")
+    let users: std.json.Value = obj_at(am, "users")?
+    assert users.len() == 1 && str_at_index(users, 0) == .Some("7")
+}
+
+test "poll payload uses Discord create-request shape" {
+    let poll: discord.model.Poll = discord.model.Poll {
+        question: discord.model.PollMedia { text: .Some("Best?") },
+        answers: [
+            discord.model.PollAnswer { poll_media: discord.model.PollMedia { text: .Some("A") } },
+            discord.model.PollAnswer { poll_media: discord.model.PollMedia { text: .Some("B"), emoji: .Some(discord.model.Emoji { name: .Some("🅱") }) } },
+        ],
+    }
+    let base_text: str = discord.builder.MessageBuilder.new().content("vote").poll(poll).build()
+    assert !base_text.contains("null")
+    let root: std.json.Value = parse_json(base_text)?
+    let p: std.json.Value = obj_at(root, "poll")?
+    assert p.len() == 3
+    assert u64_at(p, "duration") == .Some(24)
+    let q: std.json.Value = obj_at(p, "question")?
+    assert q.len() == 1 && str_at(q, "text") == "Best?"
+    let answers: std.json.Value = obj_at(p, "answers")?
+    assert answers.len() == 2
+    let a0: std.json.Value = answers.at(0)?
+    assert a0.len() == 1
+    let m0: std.json.Value = obj_at(a0, "poll_media")?
+    assert m0.len() == 1 && str_at(m0, "text") == "A"
+    let a1: std.json.Value = answers.at(1)?
+    assert !has_key(a1, "answer_id")
+    let m1: std.json.Value = obj_at(a1, "poll_media")?
+    let em: std.json.Value = obj_at(m1, "emoji")?
+    assert em.len() == 1 && str_at(em, "name") == "🅱" && !has_key(em, "id")
+    assert !has_key(p, "allow_multiselect") && !has_key(p, "layout_type")
+    assert !has_key(p, "expiry") && !has_key(p, "results")
+
+    let full_poll: discord.model.Poll = discord.model.Poll {
+        question: discord.model.PollMedia { text: .Some("Best?") },
+        answers: [
+            discord.model.PollAnswer { answer_id: .Some(1), poll_media: discord.model.PollMedia { text: .Some("A") } },
+            discord.model.PollAnswer { poll_media: discord.model.PollMedia { text: .Some("B") } },
+        ],
+        expiry: .Some("2026-12-25T00:00:00+00:00"),
+        allow_multiselect: true,
+        layout_type: 2,
+        results: .Some(std.json.Value.Null),
+    }
+    let full_text: str = discord.builder.MessageBuilder.new().poll(full_poll).poll_duration_hours(48).build()
+    assert !full_text.contains("null")
+    let full_root: std.json.Value = parse_json(full_text)?
+    let fp: std.json.Value = obj_at(full_root, "poll")?
+    assert u64_at(fp, "duration") == .Some(48)
+    assert bool_at(fp, "allow_multiselect") == .Some(true)
+    assert u64_at(fp, "layout_type") == .Some(2)
+    assert !has_key(fp, "expiry") && !has_key(fp, "results")
+    let fa0: std.json.Value = elem_at(fp, "answers", 0)?
+    assert !has_key(fa0, "answer_id")
+}
+
+test "queued files emit attachment placeholders and uploads accessor copies them" {
+    let first: discord.rest.FileUpload = discord.rest.FileUpload.new("hello.txt", std.bytes.of_str("hello")).with_description("greeting")
+    let second: discord.rest.FileUpload = discord.rest.FileUpload.new("pic.bin", [1u8, 2u8, 3u8])
+    let spoiled: discord.rest.FileUpload = discord.rest.FileUpload { filename: "secret.txt", data: std.bytes.of_str("shh"), spoiler: true }
+    let builder: discord.builder.MessageBuilder = discord.builder.MessageBuilder.new()
+        .content("files")
+        .file(first)
+        .files([second, spoiled])
+    let uploads: Vec<discord.rest.FileUpload> = builder.uploads()
+    assert uploads.len() == 3
+    assert uploads[0].filename == "hello.txt" && uploads[1].filename == "pic.bin" && uploads[2].spoiler
+    let text: str = builder.build()
+    assert !text.contains("null")
+    let root: std.json.Value = parse_json(text)?
+    assert root.len() == 2
+    let list: std.json.Value = obj_at(root, "attachments")?
+    assert list.len() == 3
+    let a0: std.json.Value = list.at(0)?
+    assert a0.len() == 3 && u64_at(a0, "id") == .Some(0) && str_at(a0, "filename") == "hello.txt" && str_at(a0, "description") == "greeting"
+    let a1: std.json.Value = list.at(1)?
+    assert a1.len() == 2 && u64_at(a1, "id") == .Some(1) && str_at(a1, "filename") == "pic.bin"
+    assert !has_key(a1, "description") && !has_key(a1, "is_spoiler")
+    let a2: std.json.Value = list.at(2)?
+    assert a2.len() == 3 && u64_at(a2, "id") == .Some(2) && bool_at(a2, "is_spoiler") == .Some(true)
+}
+
+test "full MessageBuilder payload is sparse valid JSON" {
+    let poll: discord.model.Poll = discord.model.Poll {
+        question: discord.model.PollMedia { text: .Some("Lunch?") },
+        answers: [
+            discord.model.PollAnswer { poll_media: discord.model.PollMedia { text: .Some("Pizza") } },
+            discord.model.PollAnswer { poll_media: discord.model.PollMedia { text: .Some("Sushi") } },
+        ],
+    }
+    let content: str = "line1\n\"quoted\" \\ ✓"
+    let text: str = discord.builder.MessageBuilder.new()
+        .content(content)
+        .embed_builder(discord.builder.EmbedBuilder.new().title("T").description("D").footer("F"))
+        .component(discord.builder.action_row([discord.builder.button("ok", "OK", discord.builder.BUTTON_SUCCESS)]))
+        .tts(false)
+        .suppress_embeds()
+        .silent()
+        .allowed_mentions(discord.builder.AllowedMentions.users(["1"]).replied_user(true))
+        .reply("123456789")
+        .poll(poll)
+        .poll_duration_hours(24)
+        .file(discord.rest.FileUpload.new("note.txt", std.bytes.of_str("hi")))
+        .build()
+    assert !text.contains("null")
+    let root: std.json.Value = parse_json(text)?
+    assert root.len() == 9
+    assert str_at(root, "content") == content
+    assert u64_at(root, "flags") == .Some(4100)
+    assert bool_at(root, "tts") == .Some(false)
+    let embeds: std.json.Value = obj_at(root, "embeds")?
+    let embed0: std.json.Value = embeds.at(0)?
+    assert str_at(embed0, "title") == "T" && str_at(embed0, "description") == "D"
+    let footer: std.json.Value = obj_at(embed0, "footer")?
+    assert str_at(footer, "text") == "F" && footer.len() == 1
+    let row: std.json.Value = elem_at(root, "components", 0)?
+    let btn: std.json.Value = elem_at(row, "components", 0)?
+    assert u64_at(btn, "type") == .Some(2) && str_at(btn, "label") == "OK"
+    let ref: std.json.Value = obj_at(root, "message_reference")?
+    assert str_at(ref, "message_id") == "123456789"
+    let p: std.json.Value = obj_at(root, "poll")?
+    assert u64_at(p, "duration") == .Some(24) && len_at(p, "answers") == 2
+    let att: std.json.Value = obj_at(root, "attachments")?
+    assert att.len() == 1
+    let am: std.json.Value = obj_at(root, "allowed_mentions")?
+    assert len_at(am, "parse") == 0 && len_at(am, "users") == 1 && bool_at(am, "replied_user") == .Some(true)
+}
+
+// ---------------------------------------------------------------------------------------------
+// CommandBuilder / CommandOptionBuilder
+// ---------------------------------------------------------------------------------------------
+
+test "minimal and context-menu commands emit sparse JSON" {
+    assert discord.builder.CommandBuilder.new("ping", "Ping").build() == r#"{"type":1,"name":"ping","description":"Ping"}"#
+    let user_cmd: str = discord.builder.CommandBuilder.new("Inspect user", "").kind(discord.builder.COMMAND_USER).build()
+    assert user_cmd == r#"{"type":2,"name":"Inspect user"}"#
+    let msg_cmd: str = discord.builder.CommandBuilder.new("Quote", "").kind(discord.builder.COMMAND_MESSAGE).build()
+    assert msg_cmd == r#"{"type":3,"name":"Quote"}"#
+    assert !user_cmd.contains("description") && !user_cmd.contains("null") && !msg_cmd.contains("options")
+}
+
+test "slash command JSON carries options, localizations, contexts and permissions" {
+    let admin_group: discord.model.CommandOption = discord.builder.subcommand_group_option("admin", "Admin tools")
+        .option(discord.builder.subcommand_option("ban", "Ban a user")
+            .option(discord.builder.user_option("target", "User to ban").required(true).build())
+            .option(discord.builder.string_option("reason", "Why").description_localization("ja", "理由").build())
+            .build())
+        .build()
+    let cmd_text: str = discord.builder.CommandBuilder.new("poll", "Create a poll")
+        .kind(discord.builder.COMMAND_CHAT_INPUT)
+        .option(admin_group)
+        .option(discord.builder.string_option("theme", "Poll theme")
+            .required(true)
+            .choice("Dark", "dark")
+            .choice("Light", "light")
+            .min_length(2)
+            .max_length(40)
+            .build())
+        .option(discord.builder.integer_option("hours", "Duration")
+            .min(1.0)
+            .max(48.0)
+            .int_choice("One hour", 1)
+            .int_choice("Two hours", 2)
+            .build())
+        .option(discord.builder.number_option("threshold", "Threshold").min(0.5).max(99.5)
+            .number_choice("Low", 0.5)
+            .build())
+        .option(discord.builder.boolean_option("anonymous", "Hide voters").build())
+        .option(discord.builder.channel_option("channel", "Where").channel_types([0, 5]).build())
+        .option(discord.builder.role_option("role", "Role").build())
+        .option(discord.builder.mentionable_option("who", "Who").build())
+        .option(discord.builder.attachment_option("file", "File").build())
+        .options([discord.builder.string_option("note", "Note").autocomplete().build()])
+        .default_member_permissions("0")
+        .dm_permission(false)
+        .nsfw(true)
+        .contexts([discord.builder.CONTEXT_GUILD, discord.builder.CONTEXT_BOT_DM])
+        .integration_types([discord.builder.INTEGRATION_GUILD_INSTALL, discord.builder.INTEGRATION_USER_INSTALL])
+        .name_localization("ja", "投票")
+        .description_localization("ja", "投票を作成")
+        .build()
+    assert !cmd_text.contains("null")
+    assert !cmd_text.contains("1.0") && !cmd_text.contains("\"value\":\"1\"") && !cmd_text.contains("\"value\":\"2\"")
+    assert cmd_text.contains("\"value\":1") && cmd_text.contains("\"value\":0.5")
+    let root: std.json.Value = parse_json(cmd_text)?
+    assert u64_at(root, "type") == .Some(1)
+    assert str_at(root, "name") == "poll" && str_at(root, "description") == "Create a poll"
+    assert str_at(root, "default_member_permissions") == "0"
+    assert bool_at(root, "dm_permission") == .Some(false)
+    assert bool_at(root, "nsfw") == .Some(true)
+    let contexts: std.json.Value = obj_at(root, "contexts")?
+    assert contexts.len() == 2 && u64_at_index(contexts, 0) == .Some(0) && u64_at_index(contexts, 1) == .Some(1)
+    let installs: std.json.Value = obj_at(root, "integration_types")?
+    assert installs.len() == 2 && u64_at_index(installs, 0) == .Some(0) && u64_at_index(installs, 1) == .Some(1)
+    let name_loc: std.json.Value = obj_at(root, "name_localizations")?
+    assert str_at(name_loc, "ja") == "投票"
+    let desc_loc: std.json.Value = obj_at(root, "description_localizations")?
+    assert str_at(desc_loc, "ja") == "投票を作成"
+    assert len_at(root, "options") == 10
+
+    // Option 0: subcommand group -> subcommand -> user + string options.
+    let group: std.json.Value = elem_at(root, "options", 0)?
+    assert u64_at(group, "type") == .Some(2) && str_at(group, "name") == "admin" && str_at(group, "description") == "Admin tools"
+    assert !has_key(group, "required") && !has_key(group, "choices")
+    let sub: std.json.Value = elem_at(group, "options", 0)?
+    assert u64_at(sub, "type") == .Some(1) && str_at(sub, "name") == "ban"
+    let target: std.json.Value = elem_at(sub, "options", 0)?
+    assert u64_at(target, "type") == .Some(6) && str_at(target, "name") == "target" && bool_at(target, "required") == .Some(true)
+    assert !has_key(target, "choices") && !has_key(target, "options")
+    let reason: std.json.Value = elem_at(sub, "options", 1)?
+    assert u64_at(reason, "type") == .Some(3)
+    let reason_loc: std.json.Value = obj_at(reason, "description_localizations")?
+    assert str_at(reason_loc, "ja") == "理由"
+
+    // Option 1: string option with string choices and lengths.
+    let theme: std.json.Value = elem_at(root, "options", 1)?
+    assert u64_at(theme, "type") == .Some(3) && str_at(theme, "name") == "theme"
+    assert bool_at(theme, "required") == .Some(true) && !has_key(theme, "autocomplete")
+    assert u64_at(theme, "min_length") == .Some(2) && u64_at(theme, "max_length") == .Some(40)
+    assert !has_key(theme, "min_value") && !has_key(theme, "max_value")
+    let theme_choices: std.json.Value = obj_at(theme, "choices")?
+    assert theme_choices.len() == 2
+    let tc0: std.json.Value = theme_choices.at(0)?
+    assert str_at(tc0, "name") == "Dark" && str_at(tc0, "value") == "dark" && tc0.len() == 2
+    assert u64_at(tc0, "value") == .None && f64_at(tc0, "value") == .None
+    let tc1: std.json.Value = theme_choices.at(1)?
+    assert str_at(tc1, "value") == "light"
+
+    // Option 2: integer option with integer min/max and integer choice values.
+    let hours: std.json.Value = elem_at(root, "options", 2)?
+    assert u64_at(hours, "type") == .Some(4)
+    assert u64_at(hours, "min_value") == .Some(1) && u64_at(hours, "max_value") == .Some(48)
+    let hour_choices: std.json.Value = obj_at(hours, "choices")?
+    let hc0: std.json.Value = hour_choices.at(0)?
+    assert str_at(hc0, "name") == "One hour" && u64_at(hc0, "value") == .Some(1)
+    assert str_at(hc0, "value") == "" && f64_at(hc0, "value") == .Some(1.0)
+    let hc1: std.json.Value = hour_choices.at(1)?
+    assert u64_at(hc1, "value") == .Some(2)
+
+    // Option 3: number option keeps fractional bounds and choices.
+    let threshold: std.json.Value = elem_at(root, "options", 3)?
+    assert u64_at(threshold, "type") == .Some(10)
+    assert f64_at(threshold, "min_value") == .Some(0.5) && f64_at(threshold, "max_value") == .Some(99.5)
+    assert u64_at(threshold, "min_value") == .None
+    let th_choices: std.json.Value = obj_at(threshold, "choices")?
+    let thc0: std.json.Value = th_choices.at(0)?
+    assert f64_at(thc0, "value") == .Some(0.5) && u64_at(thc0, "value") == .None
+
+    // Options 4-8: boolean, channel, role, mentionable, attachment.
+    let anon: std.json.Value = elem_at(root, "options", 4)?
+    assert u64_at(anon, "type") == .Some(5) && !has_key(anon, "required") && anon.len() == 3
+    let channel: std.json.Value = elem_at(root, "options", 5)?
+    assert u64_at(channel, "type") == .Some(7)
+    let ctypes: std.json.Value = obj_at(channel, "channel_types")?
+    assert ctypes.len() == 2 && u64_at_index(ctypes, 0) == .Some(0) && u64_at_index(ctypes, 1) == .Some(5)
+    assert u64_at(elem_at(root, "options", 6)?, "type") == .Some(8)
+    assert u64_at(elem_at(root, "options", 7)?, "type") == .Some(9)
+    assert u64_at(elem_at(root, "options", 8)?, "type") == .Some(11)
+
+    // Option 9: appended through .options, autocomplete() bare sets true.
+    let note: std.json.Value = elem_at(root, "options", 9)?
+    assert str_at(note, "name") == "note" && bool_at(note, "autocomplete") == .Some(true)
+    assert !has_key(note, "choices") && !has_key(note, "required")
+}
+
+test "option builder helpers cover every constructor and sparse toggles" {
+    let kinds: Vec<u64> = [
+        discord.builder.subcommand_option("a", "A").build().kind,
+        discord.builder.subcommand_group_option("b", "B").build().kind,
+        discord.builder.string_option("c", "C").build().kind,
+        discord.builder.integer_option("d", "D").build().kind,
+        discord.builder.boolean_option("e", "E").build().kind,
+        discord.builder.user_option("f", "F").build().kind,
+        discord.builder.channel_option("g", "G").build().kind,
+        discord.builder.role_option("h", "H").build().kind,
+        discord.builder.mentionable_option("i", "I").build().kind,
+        discord.builder.number_option("j", "J").build().kind,
+        discord.builder.attachment_option("k", "K").build().kind,
+    ]
+    assert kinds.len() == 11
+    for i in 0..11 {
+        assert kinds[i] == i + 1
+    }
+
+    let plain: discord.model.CommandOption = discord.builder.integer_option("n", "Number").min_value(2.0).build()
+    assert discord.builder.command_option_to_json(plain) == r#"{"type":4,"name":"n","description":"Number","min_value":2}"#
+    let fractional: discord.model.CommandOption = discord.builder.number_option("x", "X").max(2.5).build()
+    assert discord.builder.command_option_to_json(fractional) == r#"{"type":10,"name":"x","description":"X","max_value":2.5}"#
+
+    // Explicit false toggles are omitted (sparse) and description() overrides the constructor default.
+    let toggled: str = discord.builder.command_option_to_json(discord.builder.string_option("s")
+        .description("Set later")
+        .required(false)
+        .autocomplete(false)
+        .choices([discord.builder.command_choice("A", "a"), discord.builder.command_int_choice("B", 2)])
+        .build())
+    assert toggled == r#"{"type":3,"name":"s","description":"Set later","choices":[{"name":"A","value":"a"},{"name":"B","value":2}]}"#
+    let changed: str = discord.builder.command_option_to_json(discord.builder.boolean_option("flag", "Old").description("New").build())
+    assert changed == r#"{"type":5,"name":"flag","description":"New"}"#
+    let no_desc: str = discord.builder.command_option_to_json(discord.builder.role_option("r").build())
+    assert no_desc == r#"{"type":8,"name":"r"}"#
+
+    let with_children: discord.model.CommandOption = discord.builder.subcommand_option("grp")
+        .options([discord.builder.boolean_option("child", "Child").build()])
+        .build()
+    assert discord.builder.command_option_to_json(with_children) == r#"{"type":1,"name":"grp","options":[{"type":5,"name":"child","description":"Child"}]}"#
+}
+
+// ---------------------------------------------------------------------------------------------
+// Interaction callback payload helpers
+// ---------------------------------------------------------------------------------------------
+
+test "interaction callback helpers produce exact payloads and merge flags" {
+    assert discord.builder.pong() == r#"{"type":1}"#
+    assert discord.builder.defer_update_callback() == r#"{"type":6}"#
+    assert discord.builder.defer_callback() == r#"{"type":5}"#
+    assert discord.builder.defer_callback(true) == r#"{"type":5,"data":{"flags":64}}"#
+
+    let plain: str = discord.builder.message_callback(discord.builder.MessageBuilder.new().content("hi"))
+    assert plain == r#"{"type":4,"data":{"content":"hi"}}"#
+    let eph: std.json.Value = parse_json(discord.builder.message_callback(discord.builder.MessageBuilder.new().content("hi"), true))?
+    assert u64_at(eph, "type") == .Some(4)
+    let eph_data: std.json.Value = obj_at(eph, "data")?
+    assert u64_at(eph_data, "flags") == .Some(64) && str_at(eph_data, "content") == "hi"
+
+    let merged: std.json.Value = parse_json(discord.builder.message_callback(
+        discord.builder.MessageBuilder.new().content("hi").suppress_embeds().silent(), true,
+    ))?
+    let merged_data: std.json.Value = obj_at(merged, "data")?
+    assert u64_at(merged_data, "flags") == .Some(4164)
+
+    let already: std.json.Value = parse_json(discord.builder.message_callback(
+        discord.builder.MessageBuilder.new().content("hi").ephemeral(), true,
+    ))?
+    let already_data: std.json.Value = obj_at(already, "data")?
+    assert u64_at(already_data, "flags") == .Some(64)
+
+    let builder_flag_only: std.json.Value = parse_json(discord.builder.message_callback(
+        discord.builder.MessageBuilder.new().content("hi").ephemeral(),
+    ))?
+    let builder_flag_data: std.json.Value = obj_at(builder_flag_only, "data")?
+    assert u64_at(builder_flag_data, "flags") == .Some(64)
+
+    let empty_eph: std.json.Value = parse_json(discord.builder.message_callback(discord.builder.MessageBuilder.new(), true))?
+    let empty_eph_data: std.json.Value = obj_at(empty_eph, "data")?
+    assert u64_at(empty_eph_data, "flags") == .Some(64) && empty_eph_data.len() == 1
+}
+
+test "update_message_callback emits type 7 with sparse message data" {
+    let text: str = discord.builder.update_message_callback(
+        discord.builder.MessageBuilder.new()
+            .content("updated")
+            .component(discord.builder.action_row([discord.builder.button("again", "Again", discord.builder.BUTTON_SECONDARY)])),
+    )
+    assert !text.contains("null")
+    let root: std.json.Value = parse_json(text)?
+    assert u64_at(root, "type") == .Some(7)
+    let data: std.json.Value = obj_at(root, "data")?
+    assert str_at(data, "content") == "updated" && data.len() == 2
+    let row: std.json.Value = elem_at(data, "components", 0)?
+    let btn: std.json.Value = elem_at(row, "components", 0)?
+    assert u64_at(btn, "style") == .Some(2) && str_at(btn, "custom_id") == "again" && str_at(btn, "label") == "Again"
+}
+
+test "autocomplete_callback emits type 8 with typed choice values" {
+    let choices: Vec<discord.model.CommandChoice> = [
+        discord.builder.command_choice("Alpha", "alpha"),
+        discord.builder.command_int_choice("One", 1),
+        discord.builder.command_number_choice("Half", 0.5),
+    ]
+    let text: str = discord.builder.autocomplete_callback(choices)
+    assert !text.contains("null")
+    assert text == r#"{"type":8,"data":{"choices":[{"name":"Alpha","value":"alpha"},{"name":"One","value":1},{"name":"Half","value":0.5}]}}"#
+    let root: std.json.Value = parse_json(text)?
+    assert u64_at(root, "type") == .Some(8)
+    let data: std.json.Value = obj_at(root, "data")?
+    let list: std.json.Value = obj_at(data, "choices")?
+    assert list.len() == 3
+    let c0: std.json.Value = list.at(0)?
+    assert str_at(c0, "name") == "Alpha" && str_at(c0, "value") == "alpha" && c0.len() == 2
+    assert u64_at(c0, "value") == .None && f64_at(c0, "value") == .None
+    let c1: std.json.Value = list.at(1)?
+    assert str_at(c1, "name") == "One" && u64_at(c1, "value") == .Some(1) && str_at(c1, "value") == ""
+    let c2: std.json.Value = list.at(2)?
+    assert str_at(c2, "name") == "Half" && f64_at(c2, "value") == .Some(0.5)
+    assert discord.builder.autocomplete_callback([]) == r#"{"type":8,"data":{"choices":[]}}"#
+}
+
+test "modal_callback emits type 9 with the modal payload as data" {
+    let modal: discord.builder.ModalBuilder = discord.builder.ModalBuilder.new("bug", "Bug Report")
+        .text_input("summary", "Summary", discord.builder.TEXT_INPUT_SHORT, true, "One line", "", 3, 100)
+    let text: str = discord.builder.modal_callback(modal)
+    assert !text.contains("null")
+    let root: std.json.Value = parse_json(text)?
+    assert u64_at(root, "type") == .Some(9) && root.len() == 2
+    let data: std.json.Value = obj_at(root, "data")?
+    assert str_at(data, "custom_id") == "bug" && str_at(data, "title") == "Bug Report" && data.len() == 3
+    let row: std.json.Value = elem_at(data, "components", 0)?
+    assert u64_at(row, "type") == .Some(1)
+    let input: std.json.Value = elem_at(row, "components", 0)?
+    assert str_at(input, "custom_id") == "summary" && str_at(input, "placeholder") == "One line"
+    assert u64_at(input, "min_length") == .Some(3) && u64_at(input, "max_length") == .Some(100)
+}
+
+// ---------------------------------------------------------------------------------------------
+// MessageBuilder.send / send_followup via http.Client.Stub
+// ---------------------------------------------------------------------------------------------
+
+test "MessageBuilder.send posts JSON and decodes the created Message" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), std.tasks.Tasks.Deterministic, std.sys.Random.Fixed } {
+        http.ClientStubCtrl.on_post("/api/v10/channels/123/messages", 200, STUB_MESSAGE_JSON)
+        let rest: discord.rest.RestClient = discord.rest.RestClient.new("test-token")
+        let msg: discord.model.Message = discord.builder.MessageBuilder.new().content("hi").send(rest, "123")?
+        assert msg.id == "1"
+        assert msg.channel_id == "123"
+        assert msg.content == "hi"
+        assert msg.author.id == "42" && msg.author.username == "bot"
+        assert http.ClientStubCtrl.request_count() == 1
+        let sent: Vec<http.ClientRequest> = http.ClientStubCtrl.requests()
+        assert sent[0].method == http.Method.Post
+        assert sent[0].url == "https://discord.com/api/v10/channels/123/messages"
+        assert sent[0].headers.get("Authorization") == .Some("Bot test-token")
+        assert json_body_of(sent[0]) == .Some("{\"content\":\"hi\"}")
+    }
+}
+
+test "MessageBuilder.send with sparse fields posts builders.build() as body" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), std.tasks.Tasks.Deterministic, std.sys.Random.Fixed } {
+        http.ClientStubCtrl.on_post("/api/v10/channels/123/messages", 200, STUB_MESSAGE_JSON)
+        let rest: discord.rest.RestClient = discord.rest.RestClient.new("test-token")
+        let builder: discord.builder.MessageBuilder = discord.builder.MessageBuilder.new()
+            .content("hi")
+            .embed_builder(discord.builder.EmbedBuilder.new().title("T"))
+            .component(discord.builder.action_row([discord.builder.button("b", "B")]))
+            .allowed_mentions(discord.builder.AllowedMentions.none())
+            .reply("555")
+        let _: discord.model.Message = builder.send(rest, "123")?
+        let sent: Vec<http.ClientRequest> = http.ClientStubCtrl.requests()
+        assert json_body_of(sent[0]) == .Some(builder.build())
+        assert !builder.build().contains("null")
+    }
+}
+
+test "MessageBuilder.send uses multipart when files are queued" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), std.tasks.Tasks.Deterministic, std.sys.Random.Fixed } {
+        http.ClientStubCtrl.on_post("/api/v10/channels/123/messages", 200, STUB_MESSAGE_JSON)
+        let rest: discord.rest.RestClient = discord.rest.RestClient.new("test-token")
+        let upload: discord.rest.FileUpload = discord.rest.FileUpload.new("pic.txt", std.bytes.of_str("hello bytes")).with_description("a file")
+        let msg: discord.model.Message = discord.builder.MessageBuilder.new().content("pic").file(upload).send(rest, "123")?
+        assert msg.id == "1" && msg.content == "hi"
+        assert http.ClientStubCtrl.request_count() == 1
+        let sent: Vec<http.ClientRequest> = http.ClientStubCtrl.requests()
+        assert sent[0].headers.get("Authorization") == .Some("Bot test-token")
+        match bytes_body_of(sent[0]) {
+            .Some(data) => {
+                let text: str = std.text.from_utf8_slice(data.view_of())?
+                assert text.contains("name=\"payload_json\"")
+                assert text.contains(r#"{"content":"pic","attachments":[{"id":0,"filename":"pic.txt","description":"a file"}]}"#)
+                assert text.contains("name=\"files[0]\"; filename=\"pic.txt\"")
+                assert text.contains("Content-Type: text/plain; charset=utf-8")
+                assert text.contains("hello bytes")
+            },
+            .None => { assert false },
+        }
+    }
+}
+
+test "MessageBuilder.send surfaces Discord API errors" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), std.tasks.Tasks.Deterministic, std.sys.Random.Fixed } {
+        http.ClientStubCtrl.on_post("/api/v10/channels/404/messages", 404, r#"{"code":10003,"message":"Unknown Channel"}"#)
+        let rest: discord.rest.RestClient = discord.rest.RestClient.new("test-token")
+        let outcome: str = try {
+            let _ = discord.builder.MessageBuilder.new().content("hi").send(rest, "404")?
+            "ok"
+        } catch {
+            discord.rest.DiscordError.Api { status, error, .. } => {
+                if status == 404 && error.code == 10003 && error.message == "Unknown Channel" { "api" } else { "wrong api" }
+            },
+            discord.rest.DiscordError.Transport { .. } => "transport",
+            discord.rest.DiscordError.Decode { .. } => "decode",
+            discord.rest.DiscordError.InvalidInput { .. } => "invalid",
+            discord.rest.DiscordError.Cancelled => "cancelled",
+            discord.rest.DiscordError.Internal { .. } => "internal",
+        }
+        assert outcome == "api"
+    }
+}
+
+test "MessageBuilder.send_followup posts to the interaction webhook with wait=true" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), std.tasks.Tasks.Deterministic, std.sys.Random.Fixed } {
+        http.ClientStubCtrl.on(
+            http.Method.Post,
+            http.StubMatch.Target { target: "/api/v10/webhooks/111/tok?wait=true" },
+            200,
+            r#"{"id":"2","channel_id":"123","content":"follow","author":{"id":"42","username":"bot"}}"#,
+        )
+        let rest: discord.rest.RestClient = discord.rest.RestClient.new("test-token")
+        let msg: discord.model.Message = discord.builder.MessageBuilder.new().content("follow").send_followup(rest, "111", "tok")?
+        assert msg.id == "2" && msg.content == "follow"
+        assert http.ClientStubCtrl.request_count() == 1
+        let sent: Vec<http.ClientRequest> = http.ClientStubCtrl.requests()
+        assert sent[0].method == http.Method.Post
+        assert sent[0].url == "https://discord.com/api/v10/webhooks/111/tok?wait=true"
+        assert !has_header(sent[0], "Authorization")
+        assert json_body_of(sent[0]) == .Some("{\"content\":\"follow\"}")
+    }
+}
+
+test "MessageBuilder.send_followup uses multipart when files are queued" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), std.tasks.Tasks.Deterministic, std.sys.Random.Fixed } {
+        http.ClientStubCtrl.on(
+            http.Method.Post,
+            http.StubMatch.Target { target: "/api/v10/webhooks/111/tok?wait=true" },
+            200,
+            r#"{"id":"3","channel_id":"123","content":"file","author":{"id":"42","username":"bot"}}"#,
+        )
+        let rest: discord.rest.RestClient = discord.rest.RestClient.new("test-token")
+        let msg: discord.model.Message = discord.builder.MessageBuilder.new()
+            .content("file")
+            .file(discord.rest.FileUpload.new("note.txt", std.bytes.of_str("hello file")))
+            .send_followup(rest, "111", "tok")?
+        assert msg.id == "3"
+        let sent: Vec<http.ClientRequest> = http.ClientStubCtrl.requests()
+        assert !has_header(sent[0], "Authorization")
+        match bytes_body_of(sent[0]) {
+            .Some(data) => {
+                let text: str = std.text.from_utf8_slice(data.view_of())?
+                assert text.contains(r#"{"content":"file","attachments":[{"id":0,"filename":"note.txt"}]}"#)
+                assert text.contains("name=\"files[0]\"; filename=\"note.txt\"")
+                assert text.contains("hello file")
+            },
+            .None => { assert false },
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------------------------
+// discord.interactions REST companions via http.Client.Stub
+// ---------------------------------------------------------------------------------------------
+
+test "RestClient.interaction_callback posts public JSON and supports with_response" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), std.tasks.Tasks.Deterministic } {
+        http.ClientStubCtrl.on_post("/api/v10/interactions/555/tok/callback", 204, "")
+        let rest: discord.rest.RestClient = discord.rest.RestClient.new("test-token")
+        let resp: discord.rest.RestResponse = rest.interaction_callback("555", "tok", discord.builder.pong())?
+        assert resp.status == 204
+        assert http.ClientStubCtrl.request_count() == 1
+        let sent: Vec<http.ClientRequest> = http.ClientStubCtrl.requests()
+        assert sent[0].method == http.Method.Post
+        assert sent[0].url == "https://discord.com/api/v10/interactions/555/tok/callback"
+        assert !has_header(sent[0], "Authorization")
+        assert json_body_of(sent[0]) == .Some("{\"type\":1}")
+
+        http.ClientStubCtrl.clear_routes()
+        http.ClientStubCtrl.on(
+            http.Method.Post,
+            http.StubMatch.Target { target: "/api/v10/interactions/555/tok/callback?with_response=true" },
+            200,
+            r#"{"interaction":{"id":"555"}}"#,
+        )
+        let payload: str = discord.builder.defer_callback(true)
+        let resp2: discord.rest.RestResponse = rest.interaction_callback("555", "tok", payload, true)?
+        assert resp2.status == 200
+        assert resp2.body.contains("\"id\":\"555\"")
+        let sent2: Vec<http.ClientRequest> = http.ClientStubCtrl.requests()
+        assert sent2.len() == 2
+        assert sent2[1].url == "https://discord.com/api/v10/interactions/555/tok/callback?with_response=true"
+        assert json_body_of(sent2[1]) == .Some("{\"type\":5,\"data\":{\"flags\":64}}")
+    }
+}
+
+test "original interaction response get, edit and delete hit @original publicly" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), std.tasks.Tasks.Deterministic } {
+        let path: str = "/api/v10/webhooks/111/tok/messages/@original"
+        http.ClientStubCtrl.on_get(path, 200, STUB_MESSAGE_JSON)
+        http.ClientStubCtrl.on_patch(path, 200, r#"{"id":"1","channel_id":"123","content":"edited","author":{"id":"42","username":"bot"}}"#)
+        http.ClientStubCtrl.on_delete(path, 204, "")
+        let rest: discord.rest.RestClient = discord.rest.RestClient.new("test-token")
+        let got: discord.rest.RestResponse = rest.original_interaction_response("111", "tok")?
+        assert got.status == 200
+        let msg: discord.model.Message = got.json<discord.model.Message>()?
+        assert msg.id == "1" && msg.content == "hi"
+        let edited: discord.rest.RestResponse = rest.edit_original_interaction_response("111", "tok", "{\"content\":\"edited\"}")?
+        assert edited.status == 200
+        let edited_msg: discord.model.Message = edited.json<discord.model.Message>()?
+        assert edited_msg.content == "edited"
+        let deleted: discord.rest.RestResponse = rest.delete_original_interaction_response("111", "tok")?
+        assert deleted.status == 204
+        assert http.ClientStubCtrl.request_count() == 3
+        let sent: Vec<http.ClientRequest> = http.ClientStubCtrl.requests()
+        assert sent[0].method == http.Method.Get && sent[0].url == "https://discord.com/api/v10/webhooks/111/tok/messages/@original"
+        assert sent[1].method == http.Method.Patch && sent[1].url == "https://discord.com/api/v10/webhooks/111/tok/messages/@original"
+        assert json_body_of(sent[1]) == .Some("{\"content\":\"edited\"}")
+        assert sent[2].method == http.Method.Delete && sent[2].url == "https://discord.com/api/v10/webhooks/111/tok/messages/@original"
+        assert !has_header(sent[0], "Authorization") && !has_header(sent[1], "Authorization") && !has_header(sent[2], "Authorization")
+        assert body_is_empty(sent[0]) && body_is_empty(sent[2])
+    }
+}
+
+test "RestClient.followup_message sends JSON or multipart to the wait webhook" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), std.tasks.Tasks.Deterministic, std.sys.Random.Fixed } {
+        http.ClientStubCtrl.on(
+            http.Method.Post,
+            http.StubMatch.Target { target: "/api/v10/webhooks/111/tok?wait=true" },
+            200,
+            r#"{"id":"2","channel_id":"123","content":"follow","author":{"id":"42","username":"bot"}}"#,
+        )
+        let rest: discord.rest.RestClient = discord.rest.RestClient.new("test-token")
+        let resp: discord.rest.RestResponse = rest.followup_message("111", "tok", discord.builder.MessageBuilder.new().content("follow"))?
+        assert resp.status == 200
+        let msg: discord.model.Message = resp.json<discord.model.Message>()?
+        assert msg.id == "2" && msg.content == "follow"
+        let sent: Vec<http.ClientRequest> = http.ClientStubCtrl.requests()
+        assert sent[0].method == http.Method.Post
+        assert sent[0].url == "https://discord.com/api/v10/webhooks/111/tok?wait=true"
+        assert !has_header(sent[0], "Authorization")
+        assert json_body_of(sent[0]) == .Some("{\"content\":\"follow\"}")
+
+        let with_file: discord.builder.MessageBuilder = discord.builder.MessageBuilder.new()
+            .content("file follow")
+            .file(discord.rest.FileUpload.new("note.txt", std.bytes.of_str("hello file")))
+        let resp2: discord.rest.RestResponse = rest.followup_message("111", "tok", with_file)?
+        assert resp2.status == 200
+        let sent2: Vec<http.ClientRequest> = http.ClientStubCtrl.requests()
+        assert sent2.len() == 2
+        match bytes_body_of(sent2[1]) {
+            .Some(data) => {
+                let text: str = std.text.from_utf8_slice(data.view_of())?
+                assert text.contains(r#"{"content":"file follow","attachments":[{"id":0,"filename":"note.txt"}]}"#)
+                assert text.contains("name=\"files[0]\"; filename=\"note.txt\"")
+                assert text.contains("hello file")
+            },
+            .None => { assert false },
+        }
+    }
+}
+
+test "RestClient.edit and delete interaction response hit the message webhook route" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), std.tasks.Tasks.Deterministic, std.sys.Random.Fixed } {
+        let path: str = "/api/v10/webhooks/111/tok/messages/777"
+        http.ClientStubCtrl.on_patch(path, 200, r#"{"id":"777","channel_id":"123","content":"new text","author":{"id":"42","username":"bot"}}"#)
+        http.ClientStubCtrl.on_delete(path, 204, "")
+        let rest: discord.rest.RestClient = discord.rest.RestClient.new("test-token")
+        let edited: discord.rest.RestResponse = rest.edit_interaction_response("111", "tok", "777", discord.builder.MessageBuilder.new().content("new text"))?
+        assert edited.status == 200
+        let msg: discord.model.Message = edited.json<discord.model.Message>()?
+        assert msg.id == "777" && msg.content == "new text"
+        let deleted: discord.rest.RestResponse = rest.delete_interaction_response("111", "tok", "777")?
+        assert deleted.status == 204
+        let sent: Vec<http.ClientRequest> = http.ClientStubCtrl.requests()
+        assert sent.len() == 2
+        assert sent[0].method == http.Method.Patch && sent[0].url == "https://discord.com/api/v10/webhooks/111/tok/messages/777"
+        assert json_body_of(sent[0]) == .Some("{\"content\":\"new text\"}")
+        assert sent[1].method == http.Method.Delete && sent[1].url == "https://discord.com/api/v10/webhooks/111/tok/messages/777"
+        assert !has_header(sent[0], "Authorization") && !has_header(sent[1], "Authorization")
+    }
+}
+
+test "option name_localizations build, emit and decode" {
+    let opt: discord.model.CommandOption = discord.builder.string_option("echo", "Echo text")
+        .name_localization("fr", "echo_fr")
+        .description_localization("fr", "Texte")
+        .build()
+    let text: str = discord.builder.command_option_to_json(opt)
+    let v: std.json.Value = parse_json(text)?
+    let names: std.json.Value = obj_at(v, "name_localizations")?
+    assert str_at(names, "fr") == "echo_fr"
+    let descs: std.json.Value = obj_at(v, "description_localizations")?
+    assert str_at(descs, "fr") == "Texte"
+    let opt2: discord.model.CommandOption = discord.builder.string_option("plain", "Plain").build()
+    assert !discord.builder.command_option_to_json(opt2).contains("name_localizations")
+    let decoded: discord.model.CommandOption = std.json.decode<discord.model.CommandOption>(r#"{"type":3,"name":"echo","name_localizations":{"fr":"echo_fr"},"description_localizations":null}"#)?
+    assert decoded.name_localizations is .Some(m) && m.lookup("fr") == .Some("echo_fr")
+}

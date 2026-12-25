@@ -1,0 +1,1203 @@
+namespace discord.utils_tests
+
+// ---------------------------------------------------------------------------------------
+// Local helpers
+// ---------------------------------------------------------------------------------------
+
+priv fn perms(s: str) -> discord.permissions.PermissionSet {
+    discord.permissions.PermissionSet.from_str(s) ?? discord.permissions.EMPTY
+}
+
+priv fn overwrite(id: str, kind: u64, allow: str, deny: str) -> discord.model.Overwrite {
+    discord.model.Overwrite { id: id.clone(), kind: kind, allow: allow.clone(), deny: deny.clone() }
+}
+
+priv fn flip_hex_at(hex: str, at: u64) -> str {
+    let out: str = ""
+    for i in 0..hex.len() {
+        let c: u8 = hex.byte(i)
+        if i == at {
+            if c == '0' { out.push_byte('1') } else { out.push_byte('0') }
+        } else {
+            out.push_byte(c)
+        }
+    }
+    out
+}
+
+// ---------------------------------------------------------------------------------------
+// Permissions
+// ---------------------------------------------------------------------------------------
+
+test "permission constants cover every documented bit exactly once" {
+    let bits: Vec<u64> = [
+        discord.permissions.PERM_CREATE_INSTANT_INVITE,
+        discord.permissions.PERM_KICK_MEMBERS,
+        discord.permissions.PERM_BAN_MEMBERS,
+        discord.permissions.PERM_ADMINISTRATOR,
+        discord.permissions.PERM_MANAGE_CHANNELS,
+        discord.permissions.PERM_MANAGE_GUILD,
+        discord.permissions.PERM_ADD_REACTIONS,
+        discord.permissions.PERM_VIEW_AUDIT_LOG,
+        discord.permissions.PERM_PRIORITY_SPEAKER,
+        discord.permissions.PERM_STREAM,
+        discord.permissions.PERM_VIEW_CHANNEL,
+        discord.permissions.PERM_SEND_MESSAGES,
+        discord.permissions.PERM_SEND_TTS_MESSAGES,
+        discord.permissions.PERM_MANAGE_MESSAGES,
+        discord.permissions.PERM_EMBED_LINKS,
+        discord.permissions.PERM_ATTACH_FILES,
+        discord.permissions.PERM_READ_MESSAGE_HISTORY,
+        discord.permissions.PERM_MENTION_EVERYONE,
+        discord.permissions.PERM_USE_EXTERNAL_EMOJIS,
+        discord.permissions.PERM_VIEW_GUILD_INSIGHTS,
+        discord.permissions.PERM_CONNECT,
+        discord.permissions.PERM_SPEAK,
+        discord.permissions.PERM_MUTE_MEMBERS,
+        discord.permissions.PERM_DEAFEN_MEMBERS,
+        discord.permissions.PERM_MOVE_MEMBERS,
+        discord.permissions.PERM_USE_VAD,
+        discord.permissions.PERM_CHANGE_NICKNAME,
+        discord.permissions.PERM_MANAGE_NICKNAMES,
+        discord.permissions.PERM_MANAGE_ROLES,
+        discord.permissions.PERM_MANAGE_WEBHOOKS,
+        discord.permissions.PERM_MANAGE_GUILD_EXPRESSIONS,
+        discord.permissions.PERM_USE_APPLICATION_COMMANDS,
+        discord.permissions.PERM_REQUEST_TO_SPEAK,
+        discord.permissions.PERM_MANAGE_EVENTS,
+        discord.permissions.PERM_MANAGE_THREADS,
+        discord.permissions.PERM_CREATE_PUBLIC_THREADS,
+        discord.permissions.PERM_CREATE_PRIVATE_THREADS,
+        discord.permissions.PERM_USE_EXTERNAL_STICKERS,
+        discord.permissions.PERM_SEND_MESSAGES_IN_THREADS,
+        discord.permissions.PERM_USE_EMBEDDED_ACTIVITIES,
+        discord.permissions.PERM_MODERATE_MEMBERS,
+        discord.permissions.PERM_VIEW_CREATOR_MONETIZATION_ANALYTICS,
+        discord.permissions.PERM_USE_SOUNDBOARD,
+        discord.permissions.PERM_CREATE_GUILD_EXPRESSIONS,
+        discord.permissions.PERM_CREATE_EVENTS,
+        discord.permissions.PERM_USE_EXTERNAL_SOUNDS,
+        discord.permissions.PERM_SEND_VOICE_MESSAGES,
+        discord.permissions.PERM_SET_VOICE_CHANNEL_STATUS,
+        discord.permissions.PERM_SEND_POLLS,
+        discord.permissions.PERM_USE_EXTERNAL_APPS,
+        discord.permissions.PERM_PIN_MESSAGES,
+        discord.permissions.PERM_BYPASS_SLOWMODE,
+    ]
+    // 0..=46 plus 48..=52 = 52 documented bits (bit 47 is undocumented).
+    assert bits.len() == 52u64
+    assert !bits.contains(47u64)
+    for b in bits {
+        assert b <= 52u64
+    }
+    bits.sort()
+    for i in 0..bits.len() {
+        let expected: u64 = if i < 47u64 { i } else { i + 1u64 }
+        assert bits[i] == expected
+    }
+    // ALL is exactly the union of every documented bit.
+    let union: discord.permissions.PermissionSet = discord.permissions.EMPTY
+    for b in bits {
+        union = union.with(b)
+    }
+    assert union == discord.permissions.ALL
+    assert discord.permissions.all() == discord.permissions.ALL
+    assert discord.permissions.administrator() == discord.permissions.ALL
+    assert discord.permissions.ALL.lo == 0x1F7FFFFFFFFFFFu64 && discord.permissions.ALL.hi == 0u64
+    assert discord.permissions.ALL.to_decimal() == "8866461766385663"
+    assert discord.permissions.ALL.lacks(47u64)
+    assert discord.permissions.ALL.has(46u64) && discord.permissions.ALL.has(48u64)
+    assert discord.permissions.ALL.has(52u64) && discord.permissions.ALL.lacks(53u64)
+    assert discord.permissions.ALL.lacks(64u64)
+    // Key named constants from the official table.
+    assert discord.permissions.PERM_CREATE_INSTANT_INVITE == 0u64
+    assert discord.permissions.PERM_KICK_MEMBERS == 1u64
+    assert discord.permissions.PERM_BAN_MEMBERS == 2u64
+    assert discord.permissions.PERM_ADMINISTRATOR == 3u64
+    assert discord.permissions.PERM_ADD_REACTIONS == 6u64
+    assert discord.permissions.PERM_VIEW_CHANNEL == 10u64
+    assert discord.permissions.PERM_SEND_MESSAGES == 11u64
+    assert discord.permissions.PERM_READ_MESSAGE_HISTORY == 16u64
+    assert discord.permissions.PERM_MENTION_EVERYONE == 17u64
+    assert discord.permissions.PERM_CONNECT == 20u64
+    assert discord.permissions.PERM_CHANGE_NICKNAME == 26u64
+    assert discord.permissions.PERM_MANAGE_ROLES == 28u64
+    assert discord.permissions.PERM_MANAGE_GUILD_EXPRESSIONS == 30u64
+    assert discord.permissions.PERM_USE_APPLICATION_COMMANDS == 31u64
+    assert discord.permissions.PERM_REQUEST_TO_SPEAK == 32u64
+    assert discord.permissions.PERM_MANAGE_EVENTS == 33u64
+    assert discord.permissions.PERM_CREATE_PRIVATE_THREADS == 36u64
+    assert discord.permissions.PERM_SEND_MESSAGES_IN_THREADS == 38u64
+    assert discord.permissions.PERM_USE_EMBEDDED_ACTIVITIES == 39u64
+    assert discord.permissions.PERM_MODERATE_MEMBERS == 40u64
+    assert discord.permissions.PERM_USE_SOUNDBOARD == 42u64
+    assert discord.permissions.PERM_SEND_VOICE_MESSAGES == 46u64
+    assert discord.permissions.PERM_SET_VOICE_CHANNEL_STATUS == 48u64
+    assert discord.permissions.PERM_SEND_POLLS == 49u64
+    assert discord.permissions.PERM_USE_EXTERNAL_APPS == 50u64
+    assert discord.permissions.PERM_PIN_MESSAGES == 51u64
+    assert discord.permissions.PERM_BYPASS_SLOWMODE == 52u64
+    assert (1u64 << discord.permissions.PERM_SEND_MESSAGES) == 2048u64
+}
+
+test "permission set parses and formats decimal bitfields" {
+    let empty: discord.permissions.PermissionSet = perms("0")
+    assert empty == discord.permissions.EMPTY
+    assert empty.is_empty()
+    assert empty.to_decimal() == "0"
+    assert discord.permissions.empty() == discord.permissions.EMPTY
+
+    // 0x40 | 0x800 = 2112: ADD_REACTIONS and SEND_MESSAGES (example from Discord docs).
+    let chat: discord.permissions.PermissionSet = perms("2112")
+    assert chat.has(6u64) && chat.has(11u64)
+    assert chat.lacks(0u64) && chat.lacks(2u64) && chat.lacks(3u64)
+    assert !chat.is_empty()
+    assert !chat.is_administrator()
+    assert chat.to_decimal() == "2112"
+
+    // Official Role object example: permissions "66321471".
+    let role_perms: discord.permissions.PermissionSet = perms("66321471")
+    assert role_perms.has(0u64) && role_perms.has(3u64) && role_perms.has(10u64)
+    assert role_perms.has(16u64) && role_perms.has(25u64)
+    assert role_perms.lacks(26u64) && role_perms.lacks(40u64)
+    assert role_perms.is_administrator()
+    assert role_perms.to_decimal() == "66321471"
+
+    // Leading zeros are tolerated and normalized away.
+    assert perms("0002112") == chat
+    assert perms("0002112").to_decimal() == "2112"
+    assert perms("0000000000000000000000000000000000000000").to_decimal() == "0"
+
+    // Values above u64: 2^64 = 18446744073709551616 -> hi = 1, lo = 0.
+    let two64: discord.permissions.PermissionSet = perms("18446744073709551616")
+    assert two64.lo == 0u64 && two64.hi == 1u64
+    assert two64.has(64u64) && two64.lacks(63u64) && two64.lacks(65u64)
+    assert two64.to_decimal() == "18446744073709551616"
+
+    // 2^64 + 5.
+    let two64_5: discord.permissions.PermissionSet = perms("18446744073709551621")
+    assert two64_5.lo == 5u64 && two64_5.hi == 1u64
+    assert two64_5.has(0u64) && two64_5.has(2u64) && two64_5.has(64u64)
+    assert two64_5.to_decimal() == "18446744073709551621"
+
+    // 2^64 + 8: ADMINISTRATOR can live in lo while hi is non-zero.
+    let two64_admin: discord.permissions.PermissionSet = perms("18446744073709551624")
+    assert two64_admin.is_administrator()
+    assert two64_admin.to_decimal() == "18446744073709551624"
+
+    // Bit 70 lives in hi.
+    let bit70: discord.permissions.PermissionSet = perms("1180591620717411303424")
+    assert bit70.hi == 64u64 && bit70.lo == 0u64
+    assert bit70.has(70u64) && bit70.lacks(6u64) && bit70.lacks(64u64)
+    assert bit70.to_decimal() == "1180591620717411303424"
+
+    // u64 max alone.
+    let u64max: discord.permissions.PermissionSet = perms("18446744073709551615")
+    assert u64max.lo == 0xFFFFFFFFFFFFFFFFu64 && u64max.hi == 0u64
+    assert u64max.to_decimal() == "18446744073709551615"
+
+    // Maximum 128-bit value: 2^128 - 1.
+    let max128: discord.permissions.PermissionSet = perms("340282366920938463463374607431768211455")
+    assert max128.lo == 0xFFFFFFFFFFFFFFFFu64 && max128.hi == 0xFFFFFFFFFFFFFFFFu64
+    assert max128.has(0u64) && max128.has(63u64) && max128.has(64u64) && max128.has(127u64)
+    assert max128.lacks(128u64) && max128.lacks(200u64)
+    assert max128.with(200u64) == max128
+    assert max128.without(200u64) == max128
+    assert max128.to_decimal() == "340282366920938463463374607431768211455"
+    // 2^127.
+    let bit127: discord.permissions.PermissionSet = perms("170141183460469231731687303715884105728")
+    assert bit127.hi == 0x8000000000000000u64 && bit127.lo == 0u64
+    assert bit127.has(127u64) && bit127.lacks(126u64) && bit127.lacks(64u64)
+    assert bit127.to_decimal() == "170141183460469231731687303715884105728"
+
+    // Overflow past 128 bits.
+    assert discord.permissions.PermissionSet.from_str("340282366920938463463374607431768211456").is_none()
+    assert discord.permissions.PermissionSet.from_str("9999999999999999999999999999999999999999").is_none()
+
+    // Round trips across arbitrary lo/hi words; decimal strings cross-checked with Python.
+    let hi_word: discord.permissions.PermissionSet =
+        discord.permissions.PermissionSet.new(0x123456789ABCDEF0u64, 0xFEDCBA9876543210u64)
+    assert hi_word.to_decimal() == "338770000845734292517272035000332377840"
+    assert discord.permissions.PermissionSet.from_str("338770000845734292517272035000332377840") == .Some(hi_word)
+    let top_bit: discord.permissions.PermissionSet =
+        discord.permissions.PermissionSet.new(1u64, 0x8000000000000000u64)
+    assert top_bit.to_decimal() == "170141183460469231731687303715884105729"
+    assert discord.permissions.PermissionSet.from_str(top_bit.to_decimal()) == .Some(top_bit)
+    let ten_hi: discord.permissions.PermissionSet =
+        discord.permissions.PermissionSet.new(0u64, 10u64)
+    assert ten_hi.to_decimal() == "184467440737095516160"
+    assert discord.permissions.PermissionSet.from_str("184467440737095516160") == .Some(ten_hi)
+    let max_word: discord.permissions.PermissionSet =
+        discord.permissions.PermissionSet.new(0xFFFFFFFFFFFFFFFFu64, 0xFFFFFFFFFFFFFFFFu64)
+    assert discord.permissions.PermissionSet.from_str(max_word.to_decimal()) == .Some(max_word)
+
+    // Malformed input: never traps, always None.
+    let bad: Vec<str> = [
+        "", " ", "abc", "-1", "+1", " 1", "1 ", "1\n", "1.0", "0x10", "12a", "1_000", "8,0", "١٢٣",
+        "18446744073709551616x",
+    ]
+    for s in bad {
+        assert discord.permissions.PermissionSet.from_str(s).is_none()
+    }
+}
+
+test "permission set word and set operations" {
+    let a: discord.permissions.PermissionSet = discord.permissions.single(3u64)
+    let b: discord.permissions.PermissionSet = discord.permissions.EMPTY.with(70u64).with(3u64)
+    let c: discord.permissions.PermissionSet = discord.permissions.single(3u64).with(5u64).with(65u64)
+
+    // with/without/has/lacks across the 64-bit word boundary.
+    assert a.has(3u64) && a.lacks(4u64)
+    assert b.has(3u64) && b.has(70u64) && b.lacks(6u64) && b.lacks(64u64)
+    assert a.with(64u64).has(64u64) && a.with(64u64).lacks(63u64)
+    assert b.without(70u64) == a
+    assert b.without(3u64) == discord.permissions.single(70u64)
+    assert discord.permissions.EMPTY.without(5u64).is_empty()
+    assert discord.permissions.single(128u64).is_empty()
+    assert discord.permissions.single(1000u64).is_empty()
+
+    // new(lo, hi) and public fields.
+    let raw: discord.permissions.PermissionSet = discord.permissions.PermissionSet.new(8u64, 2u64)
+    assert raw.lo == 8u64 && raw.hi == 2u64
+    assert raw.has(3u64) && raw.has(65u64) && raw.lacks(4u64)
+    let lit: discord.permissions.PermissionSet = discord.permissions.PermissionSet { lo: 8u64, hi: 2u64 }
+    assert lit == raw
+
+    // union / intersect / difference over both words.
+    let u: discord.permissions.PermissionSet = a.union(c)
+    assert u.has(3u64) && u.has(5u64) && u.has(65u64)
+    assert a.intersect(c) == a
+    assert c.intersect(discord.permissions.single(70u64)).is_empty()
+    assert a.difference(c).is_empty()
+    assert c.difference(a) == discord.permissions.single(5u64).with(65u64)
+    assert b.difference(a) == discord.permissions.single(70u64)
+
+    // equals / == and Copy value semantics.
+    assert b.equals(a.with(70u64))
+    assert b == a.with(70u64)
+    let copy: discord.permissions.PermissionSet = a
+    let derived: discord.permissions.PermissionSet = copy.with(4u64)
+    assert copy == a
+    assert derived == discord.permissions.single(3u64).with(4u64)
+
+    // Derived Show.
+    assert "${raw}" == "PermissionSet { lo: 8, hi: 2 }"
+}
+
+test "guild permissions: owner and administrator get everything" {
+    let owner: discord.permissions.PermissionSet =
+        discord.permissions.compute_guild_permissions("100", "100", "0", [], [])
+    assert owner == discord.permissions.ALL
+    assert owner.has(0u64) && owner.has(52u64)
+    assert owner.lacks(47u64)
+
+    // Different user: only @everyone permissions.
+    let plain: discord.permissions.PermissionSet =
+        discord.permissions.compute_guild_permissions("100", "101", "2112", [], [])
+    assert plain.to_decimal() == "2112"
+    assert plain.has(6u64) && plain.has(11u64) && plain.lacks(3u64)
+
+    // Empty ids are never treated as an owner match.
+    let no_owner: discord.permissions.PermissionSet =
+        discord.permissions.compute_guild_permissions("", "", "0", [], [])
+    assert no_owner == discord.permissions.EMPTY
+
+    // ADMINISTRATOR in an assigned role escalates to all permissions.
+    let roles: Vec<discord.model.Role> = [
+        discord.model.Role { id: "guild1", permissions: "0" },
+        discord.model.Role { id: "r-admin", permissions: "8" },
+    ]
+    let admin: discord.permissions.PermissionSet =
+        discord.permissions.compute_guild_permissions("100", "101", "0", roles, ["r-admin"])
+    assert admin == discord.permissions.ALL
+
+    // ADMINISTRATOR in @everyone escalates too.
+    let everyone_admin: discord.permissions.PermissionSet =
+        discord.permissions.compute_guild_permissions("100", "101", "8", [], [])
+    assert everyone_admin == discord.permissions.ALL
+    assert "${everyone_admin}" == "PermissionSet { lo: 8866461766385663, hi: 0 }"
+}
+
+test "guild permissions: only assigned roles contribute" {
+    let roles: Vec<discord.model.Role> = [
+        // The @everyone role (id == guild id) carries ADMINISTRATOR but is not assigned.
+        discord.model.Role { id: "guild1", permissions: "8" },
+        discord.model.Role { id: "r1", permissions: "2048" },   // SEND_MESSAGES
+        discord.model.Role { id: "r2", permissions: "64" },     // ADD_REACTIONS
+        discord.model.Role { id: "r3", permissions: "0" },
+        discord.model.Role { id: "r4", permissions: "12x" },    // malformed -> ignored
+        discord.model.Role { id: "r5", permissions: "3377699720527872" }, // bits 50 and 51
+        discord.model.Role { id: "r6", permissions: "18446744073709551616" }, // bit 64
+    ]
+
+    // Base 1024 (VIEW_CHANNEL) + r1 (2048) = 3072.
+    let one: discord.permissions.PermissionSet =
+        discord.permissions.compute_guild_permissions("100", "101", "1024", roles, ["r1"])
+    assert one.to_decimal() == "3072"
+    assert one.has(10u64) && one.has(11u64)
+    assert one.lacks(6u64) && one.lacks(3u64) && one.lacks(5u64)
+    assert !one.is_administrator()
+
+    // r1 + r2 = 3072 + 64 = 3136; r3 contributes nothing.
+    let two: discord.permissions.PermissionSet =
+        discord.permissions.compute_guild_permissions("100", "101", "1024", roles, ["r1", "r2", "r3"])
+    assert two.to_decimal() == "3136"
+    assert two.has(6u64) && two.has(11u64) && two.lacks(5u64)
+
+    // No roles assigned -> @everyone only.
+    let none: discord.permissions.PermissionSet =
+        discord.permissions.compute_guild_permissions("100", "101", "1024", roles, [])
+    assert none.to_decimal() == "1024"
+    assert none.has(10u64) && none.lacks(11u64) && none.lacks(3u64)
+
+    // A malformed role permission string contributes no bits.
+    let malformed: discord.permissions.PermissionSet =
+        discord.permissions.compute_guild_permissions("100", "101", "0", roles, ["r4"])
+    assert malformed.is_empty()
+
+    // A malformed @everyone string fails closed to zero.
+    let bad_everyone: discord.permissions.PermissionSet =
+        discord.permissions.compute_guild_permissions("100", "101", "not-a-number", roles, ["r1"])
+    assert bad_everyone.to_decimal() == "2048"
+
+    // Role permission bits above 63.
+    let high: discord.permissions.PermissionSet =
+        discord.permissions.compute_guild_permissions("100", "101", "0", roles, ["r5", "r6"])
+    assert high.has(50u64) && high.has(51u64) && high.has(64u64)
+    assert high.lacks(49u64) && high.lacks(63u64)
+    assert high.to_decimal() == "18450121773430079488" // 2^64 + 2^51 + 2^50
+
+    // The @everyone role entry is only counted when its id is explicitly assigned;
+    // because it carries ADMINISTRATOR that escalates to all permissions.
+    let everyone_assigned: discord.permissions.PermissionSet =
+        discord.permissions.compute_guild_permissions("100", "101", "0", roles, ["guild1"])
+    assert everyone_assigned == discord.permissions.ALL
+}
+
+test "channel overwrites follow Discord's documented order" {
+    // Base: VIEW_CHANNEL (1024) + SEND_MESSAGES (2048) + READ_MESSAGE_HISTORY (65536) = 68608.
+    let base: discord.permissions.PermissionSet = perms("68608")
+    let overwrites: Vec<discord.model.Overwrite> = [
+        // @everyone tier: deny SEND_MESSAGES (2048), allow ADD_REACTIONS (64).
+        overwrite("g1", 0, "64", "2048"),
+        // Assigned role r1: deny VIEW_CHANNEL (1024), allow SEND_MESSAGES (2048).
+        overwrite("r1", 0, "2048", "1024"),
+        // Unassigned role r2: allow MANAGE_GUILD (32) - must be ignored for member u1.
+        overwrite("r2", 0, "32", "0"),
+        // Member tier: deny ADD_REACTIONS (64), allow MENTION_EVERYONE (131072).
+        overwrite("u1", 1, "131072", "64"),
+    ]
+
+    let got: discord.permissions.PermissionSet =
+        discord.permissions.compute_channel_permissions(base, "g1", "u1", ["r1"], overwrites)
+    // Trace: base {VIEW, SEND, HISTORY}
+    //   @everyone -> {VIEW, HISTORY, ADD_REACTIONS}
+    //   role r1   -> {HISTORY, ADD_REACTIONS, SEND}
+    //   member u1 -> {HISTORY, SEND, MENTION_EVERYONE} = 65536 + 2048 + 131072 = 198656
+    assert got.to_decimal() == "198656"
+    assert got.has(16u64) && got.has(11u64) && got.has(17u64)
+    assert got.lacks(10u64) && got.lacks(6u64) && got.lacks(5u64) && got.lacks(3u64)
+    assert !got.is_administrator()
+
+    // When r2 is actually assigned, its role overwrite applies (+32 -> 198688).
+    let with_r2: discord.permissions.PermissionSet =
+        discord.permissions.compute_channel_permissions(base, "g1", "u1", ["r1", "r2"], overwrites)
+    assert with_r2.to_decimal() == "198688"
+    assert with_r2.has(5u64) && with_r2.has(16u64) && with_r2.lacks(10u64)
+
+    // A member with no roles still gets @everyone + member overwrites.
+    let no_roles: discord.permissions.PermissionSet =
+        discord.permissions.compute_channel_permissions(base, "g1", "u1", [], overwrites)
+    // base {VIEW, SEND, HISTORY} -> @everyone {VIEW, HISTORY, ADD_REACTIONS} (SEND denied,
+    // ADD_REACTIONS allowed) -> member {VIEW, HISTORY, MENTION_EVERYONE} (ADD_REACTIONS denied,
+    // MENTION_EVERYONE allowed) = 1024 + 65536 + 131072 = 197632.
+    assert no_roles.to_decimal() == "197632"
+    assert no_roles.has(10u64) && no_roles.has(16u64) && no_roles.has(17u64)
+    assert no_roles.lacks(11u64) && no_roles.lacks(6u64) && no_roles.lacks(5u64)
+
+    // A different member with no member overwrite and no roles keeps @everyone only:
+    // base {VIEW, SEND, HISTORY} -> @everyone {VIEW, HISTORY, ADD_REACTIONS} = 1024+65536+64 = 66624
+    let other_member: discord.permissions.PermissionSet =
+        discord.permissions.compute_channel_permissions(base, "g1", "u2", [], overwrites)
+    assert other_member.to_decimal() == "66624"
+    assert other_member.has(10u64) && other_member.has(16u64) && other_member.has(6u64)
+    assert other_member.lacks(11u64) && other_member.lacks(17u64)
+}
+
+test "channel overwrites: deny/allow precedence and aggregation" {
+    // Within one tier an allow bit wins over a deny bit for the same permission.
+    let both: discord.permissions.PermissionSet = discord.permissions.compute_channel_permissions(
+        discord.permissions.EMPTY, "g1", "u1", [],
+        [overwrite("g1", 0, "2112", "2112")])
+    assert both.has(11u64) && both.has(6u64)
+
+    // @everyone allow is overridden by a role deny.
+    let role_denies: discord.permissions.PermissionSet = discord.permissions.compute_channel_permissions(
+        discord.permissions.EMPTY, "g1", "u1", ["r1"],
+        [overwrite("g1", 0, "2112", "0"), overwrite("r1", 0, "0", "2048")])
+    assert role_denies.has(6u64) && role_denies.lacks(11u64)
+
+    // Role overwrites are aggregated: an allow in one role beats a deny in another,
+    // regardless of overwrite list order (sequential application would fail the first order).
+    let r1 = overwrite("r1", 0, "0", "2048")
+    let r2 = overwrite("r2", 0, "2048", "0")
+    let order_a: discord.permissions.PermissionSet = discord.permissions.compute_channel_permissions(
+        discord.permissions.EMPTY, "g1", "u1", ["r1", "r2"], [r1.clone(), r2.clone()])
+    let order_b: discord.permissions.PermissionSet = discord.permissions.compute_channel_permissions(
+        discord.permissions.EMPTY, "g1", "u1", ["r1", "r2"], [r2, r1])
+    assert order_a.has(11u64)
+    assert order_b.has(11u64)
+    assert order_a == order_b
+
+    // Member deny beats a role allow...
+    let member_denies: discord.permissions.PermissionSet = discord.permissions.compute_channel_permissions(
+        discord.permissions.EMPTY, "g1", "u1", ["r1"],
+        [overwrite("r1", 0, "2048", "0"), overwrite("u1", 1, "0", "2048")])
+    assert member_denies.lacks(11u64)
+
+    // ...and a member allow beats a role deny.
+    let member_allows: discord.permissions.PermissionSet = discord.permissions.compute_channel_permissions(
+        discord.permissions.EMPTY, "g1", "u1", ["r1"],
+        [overwrite("r1", 0, "0", "2048"), overwrite("u1", 1, "2048", "0")])
+    assert member_allows.has(11u64)
+
+    // Member deny then allow in the same overwrite: allow wins.
+    let member_both: discord.permissions.PermissionSet = discord.permissions.compute_channel_permissions(
+        discord.permissions.EMPTY, "g1", "u1", [],
+        [overwrite("u1", 1, "2048", "2048")])
+    assert member_both.has(11u64)
+
+    // Overwrites for a different member id, a wrong kind, or with an unknown kind are ignored.
+    let ignored: discord.permissions.PermissionSet = discord.permissions.compute_channel_permissions(
+        perms("2048"), "g1", "u1", ["r1"],
+        [
+            overwrite("u2", 1, "0", "2048"),
+            overwrite("g1", 1, "0", "2048"), // kind 1 is never @everyone
+            overwrite("r1", 1, "0", "2048"), // kind 1 is never a role overwrite
+            overwrite("u1", 2, "0", "2048"), // unknown kind
+            overwrite("u1", 0, "0", "2048"), // kind 0 with member id is not a role overwrite
+        ])
+    assert ignored.has(11u64)
+
+    // Empty ids never match @everyone or member overwrites.
+    let empty_ids: discord.permissions.PermissionSet = discord.permissions.compute_channel_permissions(
+        perms("2048"), "", "", [],
+        [overwrite("", 0, "0", "2048"), overwrite("", 1, "0", "2048")])
+    assert empty_ids.has(11u64)
+
+    // The @everyone overwrite is always the @everyone tier (id == guild_id) even if the
+    // caller's role list mistakenly includes the guild id: everyone-allow is denied by a
+    // later role deny. (If guild_id were aggregated with role overwrites, allow would win.)
+    let everyone_tier_first: discord.permissions.PermissionSet = discord.permissions.compute_channel_permissions(
+        discord.permissions.EMPTY, "g1", "u1", ["g1", "r1"],
+        [overwrite("g1", 0, "2048", "0"), overwrite("r1", 0, "0", "2048")])
+    assert everyone_tier_first.lacks(11u64)
+    assert everyone_tier_first.is_empty()
+
+    // Malformed masks are treated as empty.
+    let junk: discord.permissions.PermissionSet = discord.permissions.compute_channel_permissions(
+        perms("2048"), "g1", "u1", ["r1"],
+        [overwrite("u1", 1, "bogus", "also-bogus"), overwrite("r1", 0, "8x", "8x")])
+    assert junk.to_decimal() == "2048"
+
+    // Overwrites operate on both 64-bit words.
+    let high_base: discord.permissions.PermissionSet =
+        discord.permissions.single(50u64).with(70u64)
+    let high: discord.permissions.PermissionSet = discord.permissions.compute_channel_permissions(
+        high_base, "g1", "u1", [],
+        [overwrite("u1", 1,
+            "1180591620717411303424",  // allow bit 70 (already set)
+            "1125899906842624")])      // deny bit 50
+    assert high.lacks(50u64) && high.has(70u64) && high.lacks(64u64)
+    assert high.to_decimal() == "1180591620717411303424"
+}
+
+test "channel overwrites: administrator bypasses overwrites" {
+    let deny_everything: Vec<discord.model.Overwrite> = [
+        overwrite("g1", 0, "0", "8866461766385663"),
+        overwrite("r1", 0, "0", "8866461766385663"),
+        overwrite("u1", 1, "0", "8866461766385663"),
+    ]
+    // Owner/admin base is ALL: overwrites change nothing.
+    let bypass: discord.permissions.PermissionSet = discord.permissions.compute_channel_permissions(
+        discord.permissions.ALL, "g1", "u1", ["r1"], deny_everything)
+    assert bypass == discord.permissions.ALL
+    assert bypass.has(11u64) && bypass.has(52u64) && bypass.lacks(47u64)
+
+    // A base carrying only the ADMINISTRATOR bit still bypasses overwrites and yields ALL
+    // (Discord's reference pseudocode returns ALL, not the sparse base).
+    let admin_only: discord.permissions.PermissionSet = discord.permissions.compute_channel_permissions(
+        discord.permissions.single(3u64), "g1", "u1", ["r1"], deny_everything)
+    assert admin_only == discord.permissions.ALL
+    assert admin_only.has(10u64) && admin_only.has(11u64) && admin_only.has(52u64)
+
+    // Non-admins are still subject to the same overwrites (control case).
+    let denied: discord.permissions.PermissionSet = discord.permissions.compute_channel_permissions(
+        discord.permissions.single(11u64), "g1", "u1", ["r1"], deny_everything)
+    assert denied.is_empty()
+
+    // An overwrite that grants ADMINISTRATOR does not trigger the bypass; it is just a bit.
+    let granted_admin: discord.permissions.PermissionSet = discord.permissions.compute_channel_permissions(
+        discord.permissions.single(11u64), "g1", "u1", [],
+        [overwrite("u1", 1, "8", "2048")])
+    assert granted_admin.has(3u64) && granted_admin.lacks(11u64) && granted_admin.lacks(10u64)
+    assert granted_admin.to_decimal() == "8"
+}
+
+// ---------------------------------------------------------------------------------------
+// Gateway intents
+// ---------------------------------------------------------------------------------------
+
+test "intent constants match Discord's documented bit values" {
+    assert discord.intents.GUILDS == 1u64
+    assert discord.intents.GUILD_MEMBERS == 2u64
+    assert discord.intents.GUILD_MODERATION == 4u64
+    assert discord.intents.GUILD_EXPRESSIONS == 8u64
+    assert discord.intents.GUILD_EMOJIS_AND_STICKERS == 8u64
+    assert discord.intents.GUILD_INTEGRATIONS == 16u64
+    assert discord.intents.GUILD_WEBHOOKS == 32u64
+    assert discord.intents.GUILD_INVITES == 64u64
+    assert discord.intents.GUILD_VOICE_STATES == 128u64
+    assert discord.intents.GUILD_PRESENCES == 256u64
+    assert discord.intents.GUILD_MESSAGES == 512u64
+    assert discord.intents.GUILD_MESSAGE_REACTIONS == 1024u64
+    assert discord.intents.GUILD_MESSAGE_TYPING == 2048u64
+    assert discord.intents.DIRECT_MESSAGES == 4096u64
+    assert discord.intents.DIRECT_MESSAGE_REACTIONS == 8192u64
+    assert discord.intents.DIRECT_MESSAGE_TYPING == 16384u64
+    assert discord.intents.MESSAGE_CONTENT == 32768u64
+    assert discord.intents.GUILD_SCHEDULED_EVENTS == 65536u64
+    assert discord.intents.AUTO_MODERATION_CONFIGURATION == 1048576u64
+    assert discord.intents.AUTO_MODERATION_EXECUTION == 2097152u64
+    assert discord.intents.GUILD_MESSAGE_POLLS == 16777216u64
+    assert discord.intents.GUILD_POLLS == 16777216u64
+    assert discord.intents.DIRECT_MESSAGE_POLLS == 33554432u64
+
+    let bits: Vec<u64> = [
+        discord.intents.GUILDS,
+        discord.intents.GUILD_MEMBERS,
+        discord.intents.GUILD_MODERATION,
+        discord.intents.GUILD_EXPRESSIONS,
+        discord.intents.GUILD_INTEGRATIONS,
+        discord.intents.GUILD_WEBHOOKS,
+        discord.intents.GUILD_INVITES,
+        discord.intents.GUILD_VOICE_STATES,
+        discord.intents.GUILD_PRESENCES,
+        discord.intents.GUILD_MESSAGES,
+        discord.intents.GUILD_MESSAGE_REACTIONS,
+        discord.intents.GUILD_MESSAGE_TYPING,
+        discord.intents.DIRECT_MESSAGES,
+        discord.intents.DIRECT_MESSAGE_REACTIONS,
+        discord.intents.DIRECT_MESSAGE_TYPING,
+        discord.intents.MESSAGE_CONTENT,
+        discord.intents.GUILD_SCHEDULED_EVENTS,
+        discord.intents.AUTO_MODERATION_CONFIGURATION,
+        discord.intents.AUTO_MODERATION_EXECUTION,
+        discord.intents.GUILD_MESSAGE_POLLS,
+        discord.intents.DIRECT_MESSAGE_POLLS,
+    ]
+    // 21 documented intents, each a distinct single bit.
+    assert bits.len() == 21u64
+    let union: u64 = 0u64
+    for i in 0..bits.len() {
+        let b: u64 = bits[i]
+        assert b != 0u64 && (b & (b - 1u64)) == 0u64
+        assert (union & b) == 0u64
+        union = union | b
+    }
+    assert union == discord.intents.ALL
+}
+
+test "intent masks: privileged, default and all" {
+    assert discord.intents.PRIVILEGED == 33026u64
+    assert discord.intents.PRIVILEGED == 0x8102u64
+    assert discord.intents.PRIVILEGED
+        == (discord.intents.GUILD_PRESENCES | discord.intents.GUILD_MEMBERS | discord.intents.MESSAGE_CONTENT)
+
+    assert discord.intents.DEFAULT == 53575421u64
+    assert discord.intents.DEFAULT == 0x3317efdu64
+    assert (discord.intents.DEFAULT & discord.intents.PRIVILEGED) == 0u64
+    assert discord.intents.ALL == 53608447u64
+    assert discord.intents.ALL == 0x331ffffu64
+    assert discord.intents.ALL == (discord.intents.DEFAULT | discord.intents.PRIVILEGED)
+
+    // DEFAULT is exactly the documented non-privileged intents.
+    let expected_default: u64 = discord.intents.GUILDS | discord.intents.GUILD_MODERATION
+        | discord.intents.GUILD_EXPRESSIONS | discord.intents.GUILD_INTEGRATIONS
+        | discord.intents.GUILD_WEBHOOKS | discord.intents.GUILD_INVITES
+        | discord.intents.GUILD_VOICE_STATES | discord.intents.GUILD_MESSAGES
+        | discord.intents.GUILD_MESSAGE_REACTIONS | discord.intents.GUILD_MESSAGE_TYPING
+        | discord.intents.DIRECT_MESSAGES | discord.intents.DIRECT_MESSAGE_REACTIONS
+        | discord.intents.DIRECT_MESSAGE_TYPING | discord.intents.GUILD_SCHEDULED_EVENTS
+        | discord.intents.AUTO_MODERATION_CONFIGURATION | discord.intents.AUTO_MODERATION_EXECUTION
+        | discord.intents.GUILD_MESSAGE_POLLS | discord.intents.DIRECT_MESSAGE_POLLS
+    assert discord.intents.DEFAULT == expected_default
+    assert !discord.intents.has(discord.intents.DEFAULT, discord.intents.GUILD_MEMBERS)
+    assert !discord.intents.has(discord.intents.DEFAULT, discord.intents.GUILD_PRESENCES)
+    assert !discord.intents.has(discord.intents.DEFAULT, discord.intents.MESSAGE_CONTENT)
+    assert discord.intents.has(discord.intents.DEFAULT, discord.intents.GUILD_MESSAGES)
+    assert discord.intents.has(discord.intents.DEFAULT, discord.intents.DIRECT_MESSAGE_POLLS)
+    assert discord.intents.has(discord.intents.DEFAULT, discord.intents.AUTO_MODERATION_CONFIGURATION)
+    assert discord.intents.has(discord.intents.DEFAULT, discord.intents.GUILD_SCHEDULED_EVENTS)
+
+    // Every documented bit is in ALL; undocumented bits are not.
+    let documented: Vec<u64> = [
+        1u64 << 0u64, 1u64 << 1u64, 1u64 << 2u64, 1u64 << 3u64, 1u64 << 4u64, 1u64 << 5u64,
+        1u64 << 6u64, 1u64 << 7u64, 1u64 << 8u64, 1u64 << 9u64, 1u64 << 10u64, 1u64 << 11u64,
+        1u64 << 12u64, 1u64 << 13u64, 1u64 << 14u64, 1u64 << 15u64, 1u64 << 16u64,
+        1u64 << 20u64, 1u64 << 21u64, 1u64 << 24u64, 1u64 << 25u64,
+    ]
+    for b in documented {
+        assert discord.intents.has(discord.intents.ALL, b)
+    }
+    assert !discord.intents.has(discord.intents.ALL, 1u64 << 17u64)
+    assert !discord.intents.has(discord.intents.ALL, 1u64 << 18u64)
+    assert !discord.intents.has(discord.intents.ALL, 1u64 << 19u64)
+    assert !discord.intents.has(discord.intents.ALL, 1u64 << 22u64)
+    assert !discord.intents.has(discord.intents.ALL, 1u64 << 23u64)
+    assert !discord.intents.has(discord.intents.ALL, 1u64 << 26u64)
+    assert !discord.intents.has(discord.intents.ALL, 1u64 << 63u64)
+}
+
+test "intent helper functions" {
+    // Docs example: intents 513 = GUILDS | GUILD_MESSAGES.
+    let common: u64 = discord.intents.combine(discord.intents.GUILDS, discord.intents.GUILD_MESSAGES)
+    assert common == 513u64
+    assert discord.intents.combine(common, discord.intents.DIRECT_MESSAGES) == 4609u64
+    assert discord.intents.has(common, discord.intents.GUILDS)
+    assert discord.intents.has(common, discord.intents.GUILD_MESSAGES)
+    assert !discord.intents.has(common, discord.intents.GUILD_MEMBERS)
+    assert discord.intents.has(0u64, 0u64) == false
+    assert discord.intents.has(common, 0u64) == false
+    assert discord.intents.has(discord.intents.GUILDS, 0u64) == false
+
+    // has() with several bits requires all of them.
+    assert discord.intents.has(common, discord.intents.GUILDS | discord.intents.GUILD_MESSAGES)
+    assert !discord.intents.has(common, discord.intents.GUILDS | discord.intents.GUILD_MEMBERS)
+
+    assert discord.intents.has_any(common, discord.intents.GUILD_MEMBERS | discord.intents.GUILD_MESSAGES)
+    assert !discord.intents.has_any(common, discord.intents.GUILD_MEMBERS | discord.intents.GUILD_PRESENCES)
+    assert !discord.intents.has_any(common, 0u64)
+
+    assert discord.intents.without(common, discord.intents.GUILD_MESSAGES) == discord.intents.GUILDS
+    assert discord.intents.without(common, discord.intents.GUILD_MEMBERS) == common
+    assert discord.intents.without(discord.intents.ALL, discord.intents.PRIVILEGED) == discord.intents.DEFAULT
+
+    assert !discord.intents.is_privileged(common)
+    assert !discord.intents.is_privileged(0u64)
+    assert !discord.intents.is_privileged(discord.intents.DEFAULT)
+    assert discord.intents.is_privileged(discord.intents.GUILD_MEMBERS)
+    assert discord.intents.is_privileged(discord.intents.GUILD_PRESENCES)
+    assert discord.intents.is_privileged(discord.intents.MESSAGE_CONTENT)
+    assert discord.intents.is_privileged(discord.intents.PRIVILEGED)
+    assert discord.intents.is_privileged(discord.intents.ALL)
+    assert discord.intents.is_privileged(common | discord.intents.MESSAGE_CONTENT)
+}
+
+// ---------------------------------------------------------------------------------------
+// Snowflakes
+// ---------------------------------------------------------------------------------------
+
+test "snowflake decodes known Discord vector 175928847299117063" {
+    // Vector: 175928847299117063 = 41944705796 ms after the Discord epoch with worker 1,
+    // process 0, increment 7 (low 22 bits = 0x20007). Cross-checked with Python:
+    //   id >> 22            = 41944705796
+    //   unix ms             = 41944705796 + 1420070400000 = 1462015105796
+    //                       = 2016-04-30T11:18:25.796Z
+    //   (id >> 17) & 0x1F   = 1
+    //   (id >> 12) & 0x1F   = 0
+    //   id & 0xFFF          = 7
+    let id: str = "175928847299117063"
+    assert discord.snowflake.discord_timestamp_ms(id) == .Some(41944705796u64)
+    assert discord.snowflake.unix_timestamp_ms(id) == .Some(1462015105796u64)
+    assert discord.snowflake.unix_timestamp_secs(id) == .Some(1462015105u64)
+    assert discord.snowflake.worker_id(id) == .Some(1u64)
+    assert discord.snowflake.process_id(id) == .Some(0u64)
+    assert discord.snowflake.increment(id) == .Some(7u64)
+    assert discord.snowflake.is_valid(id)
+
+    // Neighbouring ids share timestamp/worker/process and advance the increment.
+    let next: str = "175928847299117064"
+    assert discord.snowflake.increment(next) == .Some(8u64)
+    assert discord.snowflake.worker_id(next) == .Some(1u64)
+    assert discord.snowflake.process_id(next) == .Some(0u64)
+    assert discord.snowflake.discord_timestamp_ms(next) == .Some(41944705796u64)
+
+    // from_unix_ms yields the same timestamp with zeroed low bits:
+    // 175928847299117063 - 0x20007 (worker 1, process 0, increment 7) = 175928847298985984.
+    assert discord.snowflake.from_unix_ms(1462015105796) == .Some(175928847298985984u64)
+    let rebuilt: u64 = discord.snowflake.from_unix_ms(1462015105796) ?? 0u64
+    assert discord.snowflake.unix_timestamp_ms("175928847298985984") == .Some(1462015105796u64)
+    assert discord.snowflake.increment("175928847298985984") == .Some(0u64)
+    assert discord.snowflake.unix_timestamp_secs("175928847298985984") == .Some(1462015105u64)
+    assert rebuilt == 175928847298985984u64
+    // 0x20007 = 131079 is exactly the low 22 bits missing from the zeroed snowflake.
+    assert rebuilt + 131079u64 == 175928847299117063u64
+}
+
+test "snowflake field boundaries" {
+    // Zero: Discord epoch, all fields zero, but not a valid id.
+    assert discord.snowflake.discord_timestamp_ms("0") == .Some(0u64)
+    assert discord.snowflake.unix_timestamp_ms("0") == .Some(1420070400000u64)
+    assert discord.snowflake.unix_timestamp_secs("0") == .Some(1420070400u64)
+    assert discord.snowflake.worker_id("0") == .Some(0u64)
+    assert discord.snowflake.process_id("0") == .Some(0u64)
+    assert discord.snowflake.increment("0") == .Some(0u64)
+    assert !discord.snowflake.is_valid("0")
+    assert !discord.snowflake.is_valid("000")
+
+    // u64 max: every field saturated.
+    let max_id: str = "18446744073709551615"
+    assert discord.snowflake.discord_timestamp_ms(max_id) == .Some(4398046511103u64)
+    assert discord.snowflake.unix_timestamp_ms(max_id) == .Some(5818116911103u64)
+    assert discord.snowflake.unix_timestamp_secs(max_id) == .Some(5818116911u64)
+    assert discord.snowflake.worker_id(max_id) == .Some(31u64)
+    assert discord.snowflake.process_id(max_id) == .Some(31u64)
+    assert discord.snowflake.increment(max_id) == .Some(4095u64)
+    assert discord.snowflake.is_valid(max_id)
+
+    // Low 22 bits all set, timestamp zero: 0x3FFFFF = 4194303.
+    assert discord.snowflake.discord_timestamp_ms("4194303") == .Some(0u64)
+    assert discord.snowflake.worker_id("4194303") == .Some(31u64)
+    assert discord.snowflake.process_id("4194303") == .Some(31u64)
+    assert discord.snowflake.increment("4194303") == .Some(4095u64)
+    // First id with timestamp 1 (1 << 22 = 4194304).
+    assert discord.snowflake.discord_timestamp_ms("4194304") == .Some(1u64)
+    assert discord.snowflake.unix_timestamp_ms("4194304") == .Some(1420070400001u64)
+    assert discord.snowflake.worker_id("4194304") == .Some(0u64)
+    assert discord.snowflake.process_id("4194304") == .Some(0u64)
+    assert discord.snowflake.increment("4194304") == .Some(0u64)
+    // Worker and process bit boundaries: 1<<17 = 131072, 1<<12 = 4096.
+    assert discord.snowflake.worker_id("131072") == .Some(1u64)
+    assert discord.snowflake.process_id("131072") == .Some(0u64)
+    assert discord.snowflake.worker_id("4096") == .Some(0u64)
+    assert discord.snowflake.process_id("4096") == .Some(1u64)
+    // 20 digits with leading zeros still parse.
+    assert discord.snowflake.worker_id("00000000000000000001") == .Some(0u64)
+    assert discord.snowflake.increment("00000000000000000001") == .Some(1u64)
+    assert discord.snowflake.is_valid("00000000000000000001")
+}
+
+test "snowflake rejects malformed input" {
+    let bad: Vec<str> = [
+        "",
+        " ",
+        "abc",
+        "-1",
+        "+0",
+        "+175928847299117063",
+        " 175928847299117063",
+        "175928847299117063 ",
+        "175928847299117063\n",
+        "175928847299117063x",
+        "1759288472991.7063",
+        "0x10",
+        "1_000",
+        "18446744073709551616",          // u64 max + 1
+        "99999999999999999999999",       // 23 digits
+        "000175928847299117063",         // 21 digits with leading zeros
+        "١٢٣",
+    ]
+    for id in bad {
+        assert discord.snowflake.discord_timestamp_ms(id).is_none()
+        assert discord.snowflake.unix_timestamp_ms(id).is_none()
+        assert discord.snowflake.unix_timestamp_secs(id).is_none()
+        assert discord.snowflake.worker_id(id).is_none()
+        assert discord.snowflake.process_id(id).is_none()
+        assert discord.snowflake.increment(id).is_none()
+        assert !discord.snowflake.is_valid(id)
+    }
+}
+
+test "snowflake from_unix_ms boundaries" {
+    assert discord.snowflake.DISCORD_EPOCH_MS == 1420070400000u64
+    assert discord.snowflake.MAX_DISCORD_TIMESTAMP_MS == 4398046511103u64
+    assert discord.snowflake.from_unix_ms(0).is_none()
+    assert discord.snowflake.from_unix_ms(1420070399999).is_none()
+    assert discord.snowflake.from_unix_ms(1420070400000) == .Some(0u64)
+    assert discord.snowflake.from_unix_ms(1420070400001) == .Some(4194304u64)
+    assert discord.snowflake.from_unix_ms(1462015105796) == .Some(175928847298985984u64)
+    // Largest representable timestamp: (2^42 - 1) << 22 = 18446744073705357312 (2^64 - 2^22).
+    assert discord.snowflake.from_unix_ms(5818116911103) == .Some(18446744073705357312u64)
+    assert discord.snowflake.from_unix_ms(5818116911104).is_none()
+    assert discord.snowflake.discord_timestamp_ms("18446744073705357312") == .Some(4398046511103u64)
+    assert discord.snowflake.unix_timestamp_ms("18446744073705357312") == .Some(5818116911103u64)
+    assert discord.snowflake.increment("18446744073705357312") == .Some(0u64)
+}
+
+// ---------------------------------------------------------------------------------------
+// Formatting: mentions, timestamps, markdown escaping
+// ---------------------------------------------------------------------------------------
+
+test "mention helpers" {
+    assert discord.format.user_mention("80351110224678912") == "<@80351110224678912>"
+    assert discord.format.role_mention("165511591545143296") == "<@&165511591545143296>"
+    assert discord.format.channel_mention("103735883630395392") == "<#103735883630395392>"
+    assert discord.format.command_mention("airhorn", "816437322781949972") == "</airhorn:816437322781949972>"
+    assert discord.format.command_mention("foo bar", "123456789012345678") == "</foo bar:123456789012345678>"
+}
+
+test "timestamp markdown validates styles" {
+    assert discord.format.timestamp_markdown(1618953630) == "<t:1618953630:f>"
+    assert discord.format.timestamp_markdown(1618953630, "f") == "<t:1618953630:f>"
+    assert discord.format.timestamp_markdown(0, "R") == "<t:0:R>"
+    let styles: Vec<str> = ["t", "T", "d", "D", "f", "F", "s", "S", "R"]
+    for st in styles {
+        assert discord.format.is_timestamp_style(st)
+        let got: str = discord.format.timestamp_markdown(1618953630, st)
+        assert got.len() == 16u64
+        assert got.starts_with("<t:1618953630:")
+        assert got.ends_with("${st}>")
+    }
+    assert discord.format.timestamp_markdown(1618953630, "t") == "<t:1618953630:t>"
+    assert discord.format.timestamp_markdown(1618953630, "T") == "<t:1618953630:T>"
+    assert discord.format.timestamp_markdown(1618953630, "d") == "<t:1618953630:d>"
+    assert discord.format.timestamp_markdown(1618953630, "D") == "<t:1618953630:D>"
+    assert discord.format.timestamp_markdown(1618953630, "s") == "<t:1618953630:s>"
+    assert discord.format.timestamp_markdown(1618953630, "S") == "<t:1618953630:S>"
+    // Invalid styles fall back to "f" and never trap.
+    let bad: Vec<str> = ["", "x", "ff", "F ", " F", "1", "é", "FF", "r"]
+    for st in bad {
+        assert !discord.format.is_timestamp_style(st)
+        assert discord.format.timestamp_markdown(1618953630, st) == "<t:1618953630:f>"
+    }
+    // Large unix seconds.
+    assert discord.format.timestamp_markdown(18446744073709551615, "R")
+        == "<t:18446744073709551615:R>"
+}
+
+test "markdown escaping neutralizes formatting" {
+    assert discord.format.escape_markdown("**bold** _it_ ~~strike~~ `code` ||spoiler||")
+        == r#"\*\*bold\*\* \_it\_ \~\~strike\~\~ \`code\` \|\|spoiler\|\|"#
+    assert discord.format.escape_markdown("plain text 123") == "plain text 123"
+    assert discord.format.escape_markdown("") == ""
+    assert discord.format.escape_markdown("a\\b") == r#"a\\b"#
+    // Mentions, timestamps and masked links are broken up by escaping <, >, [, ].
+    assert discord.format.escape_markdown("<@123> <#456> <@&789> <t:1:f> [link](https://x)")
+        == r#"\<@123\> \<#456\> \<@&789\> \<t:1:f\> \[link\](https://x)"#
+    // Line-leading headers and bullets are escaped; inline dashes and ordered lists are not.
+    assert discord.format.escape_markdown("# Heading\n- item\n+ item\nplain - dash\n#tag")
+        == "\\# Heading\n\\- item\n\\+ item\nplain - dash\n\\#tag"
+    assert discord.format.escape_markdown("1. item") == "1. item"
+    assert discord.format.escape_markdown("-not-a-bullet") == "-not-a-bullet"
+
+    // Code block escaping replaces every backtick with an apostrophe.
+    assert discord.format.escape_code_block("before ``` after `x`")
+        == "before ''' after 'x'"
+    assert discord.format.escape_code_block("plain text") == "plain text"
+    assert discord.format.escape_code_block("") == ""
+    let fenced: str = discord.format.escape_code_block("```rust\nfn main() {}\n```")
+    assert !fenced.contains("`")
+    assert fenced == "'''rust\nfn main() {}\n'''"
+
+    // Block quotes prefix every line.
+    assert discord.format.quote_block("hello") == "> hello"
+    assert discord.format.quote_block("hello\nworld") == "> hello\n> world"
+    assert discord.format.quote_block("") == "> "
+    assert discord.format.quote_block("a\n\nb") == "> a\n> \n> b"
+}
+
+// ---------------------------------------------------------------------------------------
+// CDN URLs
+// ---------------------------------------------------------------------------------------
+
+test "CDN normalize_size accepts powers of two from 16 to 4096" {
+    let ok: Vec<u64> = [16u64, 32u64, 64u64, 128u64, 256u64, 512u64, 1024u64, 2048u64, 4096u64]
+    for s in ok {
+        assert discord.cdn.normalize_size(s) == s
+    }
+    let bad: Vec<u64> = [
+        0u64, 1u64, 2u64, 8u64, 15u64, 17u64, 24u64, 100u64, 1023u64, 1025u64, 3000u64,
+        8192u64, 16384u64, 18446744073709551615u64,
+    ]
+    for s in bad {
+        assert discord.cdn.normalize_size(s) == 1024u64
+    }
+}
+
+test "CDN avatar URLs handle static, animated and invalid sizes" {
+    let base: str = "https://cdn.discordapp.com"
+    assert discord.cdn.CDN_BASE == base
+
+    assert discord.cdn.avatar_url("80351110224678912", "8342729096ea3675442027381ff50dfe")
+        == "https://cdn.discordapp.com/avatars/80351110224678912/8342729096ea3675442027381ff50dfe.png?size=1024"
+    // Animated hashes (a_ prefix) use .gif.
+    assert discord.cdn.avatar_url("80351110224678912", "a_8342729096ea3675442027381ff50dfe")
+        == "https://cdn.discordapp.com/avatars/80351110224678912/a_8342729096ea3675442027381ff50dfe.gif?size=1024"
+    assert discord.cdn.avatar_url("1", "abc", 64)
+        == "https://cdn.discordapp.com/avatars/1/abc.png?size=64"
+    assert discord.cdn.avatar_url("1", "abc", 4096)
+        == "https://cdn.discordapp.com/avatars/1/abc.png?size=4096"
+    // Invalid sizes normalize to 1024.
+    assert discord.cdn.avatar_url("1", "abc", 100)
+        == "https://cdn.discordapp.com/avatars/1/abc.png?size=1024"
+    assert discord.cdn.avatar_url("1", "abc", 0)
+        == "https://cdn.discordapp.com/avatars/1/abc.png?size=1024"
+    assert discord.cdn.avatar_url("1", "abc", 8192)
+        == "https://cdn.discordapp.com/avatars/1/abc.png?size=1024"
+
+    // Default avatars: legacy discriminator % 5.
+    assert discord.cdn.default_avatar_url("0") == "https://cdn.discordapp.com/embed/avatars/0.png?size=1024"
+    assert discord.cdn.default_avatar_url("0000") == "https://cdn.discordapp.com/embed/avatars/0.png?size=1024"
+    assert discord.cdn.default_avatar_url("0001") == "https://cdn.discordapp.com/embed/avatars/1.png?size=1024"
+    assert discord.cdn.default_avatar_url("0007", 32) == "https://cdn.discordapp.com/embed/avatars/2.png?size=32"
+    assert discord.cdn.default_avatar_url("1234") == "https://cdn.discordapp.com/embed/avatars/4.png?size=1024"
+    assert discord.cdn.default_avatar_url("1235") == "https://cdn.discordapp.com/embed/avatars/0.png?size=1024"
+    assert discord.cdn.default_avatar_url("5") == "https://cdn.discordapp.com/embed/avatars/0.png?size=1024"
+    // Invalid or empty discriminators fall back to index 0.
+    assert discord.cdn.default_avatar_url("") == "https://cdn.discordapp.com/embed/avatars/0.png?size=1024"
+    assert discord.cdn.default_avatar_url("abc") == "https://cdn.discordapp.com/embed/avatars/0.png?size=1024"
+    assert discord.cdn.default_avatar_url("-5") == "https://cdn.discordapp.com/embed/avatars/0.png?size=1024"
+    assert discord.cdn.default_avatar_url("1234", 48) == "https://cdn.discordapp.com/embed/avatars/4.png?size=1024"
+
+    // New username system: (user_id >> 22) % 6. For 175928847299117063: 41944705796 % 6 = 2.
+    assert discord.cdn.default_avatar_url_for_user("175928847299117063", "0")
+        == "https://cdn.discordapp.com/embed/avatars/2.png?size=1024"
+    assert discord.cdn.default_avatar_url_for_user("175928847299117063", "abc")
+        == "https://cdn.discordapp.com/embed/avatars/2.png?size=1024"
+    // Legacy discriminators still use discriminator % 5.
+    assert discord.cdn.default_avatar_url_for_user("175928847299117063", "1234")
+        == "https://cdn.discordapp.com/embed/avatars/4.png?size=1024"
+    assert discord.cdn.default_avatar_url_for_user("175928847299117063", "0007", 64)
+        == "https://cdn.discordapp.com/embed/avatars/2.png?size=64"
+    // Unparseable / zero user ids fall back to index 0 for new-system accounts.
+    assert discord.cdn.default_avatar_url_for_user("abc", "0")
+        == "https://cdn.discordapp.com/embed/avatars/0.png?size=1024"
+    assert discord.cdn.default_avatar_url_for_user("0", "0")
+        == "https://cdn.discordapp.com/embed/avatars/0.png?size=1024"
+}
+
+test "CDN asset URLs cover static and animated hashes" {
+    assert discord.cdn.user_banner_url("1", "abc")
+        == "https://cdn.discordapp.com/banners/1/abc.png?size=1024"
+    assert discord.cdn.user_banner_url("1", "a_abc", 512)
+        == "https://cdn.discordapp.com/banners/1/a_abc.gif?size=512"
+    assert discord.cdn.user_banner_url("1", "abc", 100)
+        == "https://cdn.discordapp.com/banners/1/abc.png?size=1024"
+
+    assert discord.cdn.guild_icon_url("41771983423143937", "1b2c3", 256)
+        == "https://cdn.discordapp.com/icons/41771983423143937/1b2c3.png?size=256"
+    assert discord.cdn.guild_icon_url("41771983423143937", "a_1b2c3")
+        == "https://cdn.discordapp.com/icons/41771983423143937/a_1b2c3.gif?size=1024"
+
+    // Splashes are static-only: an a_ hash still requests .png.
+    assert discord.cdn.guild_splash_url("1", "splash")
+        == "https://cdn.discordapp.com/splashes/1/splash.png?size=1024"
+    assert discord.cdn.guild_splash_url("1", "a_splash", 2048)
+        == "https://cdn.discordapp.com/splashes/1/a_splash.png?size=2048"
+    assert discord.cdn.guild_discovery_splash_url("1", "disc", 2048)
+        == "https://cdn.discordapp.com/discovery-splashes/1/disc.png?size=2048"
+    assert discord.cdn.guild_discovery_splash_url("1", "disc", 3)
+        == "https://cdn.discordapp.com/discovery-splashes/1/disc.png?size=1024"
+
+    assert discord.cdn.guild_banner_url("1", "ban")
+        == "https://cdn.discordapp.com/banners/1/ban.png?size=1024"
+    assert discord.cdn.guild_banner_url("1", "a_ban", 16)
+        == "https://cdn.discordapp.com/banners/1/a_ban.gif?size=16"
+
+    // Role icons are static-only.
+    assert discord.cdn.role_icon_url("99", "ricon", 64)
+        == "https://cdn.discordapp.com/role-icons/99/ricon.png?size=64"
+    assert discord.cdn.role_icon_url("99", "a_ricon")
+        == "https://cdn.discordapp.com/role-icons/99/a_ricon.png?size=1024"
+
+    assert discord.cdn.emoji_url("41771983429993937")
+        == "https://cdn.discordapp.com/emojis/41771983429993937.png?size=128"
+    assert discord.cdn.emoji_url("41771983429993937", true)
+        == "https://cdn.discordapp.com/emojis/41771983429993937.gif?size=128"
+    assert discord.cdn.emoji_url("41771983429993937", false, 64)
+        == "https://cdn.discordapp.com/emojis/41771983429993937.png?size=64"
+    assert discord.cdn.emoji_url("41771983429993937", true, 48)
+        == "https://cdn.discordapp.com/emojis/41771983429993937.gif?size=1024"
+    assert discord.cdn.emoji_url("41771983429993937", false, 4096)
+        == "https://cdn.discordapp.com/emojis/41771983429993937.png?size=4096"
+
+    // Stickers: 1 PNG, 2 APNG -> .png; 3 Lottie -> .json; 4 GIF -> media host.
+    assert discord.cdn.sticker_url("749054660769218631")
+        == "https://cdn.discordapp.com/stickers/749054660769218631.png"
+    assert discord.cdn.sticker_url("749054660769218631", 1)
+        == "https://cdn.discordapp.com/stickers/749054660769218631.png"
+    assert discord.cdn.sticker_url("749054660769218631", 2)
+        == "https://cdn.discordapp.com/stickers/749054660769218631.png"
+    assert discord.cdn.sticker_url("749054660769218631", 3)
+        == "https://cdn.discordapp.com/stickers/749054660769218631.json"
+    assert discord.cdn.sticker_url("749054660769218631", 4)
+        == "https://media.discordapp.net/stickers/749054660769218631.gif"
+    assert discord.cdn.MEDIA_BASE == "https://media.discordapp.net"
+    // Unknown format types fall back to the PNG URL.
+    assert discord.cdn.sticker_url("749054660769218631", 99)
+        == "https://cdn.discordapp.com/stickers/749054660769218631.png"
+
+    assert discord.cdn.guild_scheduled_event_cover_url("1", "cover", 128)
+        == "https://cdn.discordapp.com/guild-events/1/cover.png?size=128"
+    assert discord.cdn.guild_scheduled_event_cover_url("1", "a_cover")
+        == "https://cdn.discordapp.com/guild-events/1/a_cover.png?size=1024"
+
+    assert discord.cdn.member_avatar_url("10", "20", "abc", 512)
+        == "https://cdn.discordapp.com/guilds/10/users/20/avatars/abc.png?size=512"
+    assert discord.cdn.member_avatar_url("10", "20", "a_abc", 512)
+        == "https://cdn.discordapp.com/guilds/10/users/20/avatars/a_abc.gif?size=512"
+    assert discord.cdn.member_banner_url("10", "20", "abc")
+        == "https://cdn.discordapp.com/guilds/10/users/20/banners/abc.png?size=1024"
+    assert discord.cdn.member_banner_url("10", "20", "a_abc", 2048)
+        == "https://cdn.discordapp.com/guilds/10/users/20/banners/a_abc.gif?size=2048"
+}
+
+// ---------------------------------------------------------------------------------------
+// Webhook signature verification
+// ---------------------------------------------------------------------------------------
+
+test "webhook hex helpers encode and decode" {
+    assert discord.webhook.hex_encode([]) == ""
+    assert discord.webhook.hex_encode([0u8, 15u8, 16u8, 255u8]) == "000f10ff"
+    assert discord.webhook.hex_encode([0xdeu8, 0xadu8, 0xbeu8, 0xefu8]) == "deadbeef"
+
+    let decoded: Option<Vec<u8>> = discord.webhook.hex_decode("000f10ff")
+    assert decoded.is_some()
+    if decoded is .Some(v) {
+        assert v.len() == 4u64
+        assert v[0] == 0u8 && v[1] == 15u8 && v[2] == 16u8 && v[3] == 255u8
+    }
+    // Uppercase hex decodes identically.
+    let upper: Option<Vec<u8>> = discord.webhook.hex_decode("000F10FF")
+    if upper is .Some(v) {
+        assert v.len() == 4u64
+        assert v[0] == 0u8 && v[1] == 15u8 && v[2] == 16u8 && v[3] == 255u8
+    }
+    let empty: Option<Vec<u8>> = discord.webhook.hex_decode("")
+    if empty is .Some(v) { assert v.len() == 0u64 } else { assert false }
+    // Round trip through encode -> decode.
+    let sample: Vec<u8> = [0u8, 1u8, 2u8, 127u8, 128u8, 254u8, 255u8]
+    let re: Option<Vec<u8>> = discord.webhook.hex_decode(discord.webhook.hex_encode(sample.view_of()))
+    if re is .Some(v) {
+        assert v.len() == sample.len()
+        for i in 0..sample.len() {
+            assert v[i] == sample[i]
+        }
+    } else {
+        assert false
+    }
+    // Malformed hex: odd length or non-hex characters.
+    let bad: Vec<str> = ["0", "000", "0g", "zz", " 00", "00 ", "0x00", "00\n", "-1"]
+    for h in bad {
+        assert discord.webhook.hex_decode(h).is_none()
+    }
+}
+
+test "webhook signature verifies valid signatures and rejects tampering" {
+    // Fixed deterministic seed (never do this for real keys).
+    let seed: [u8; 32] = [7u8; 32]
+    let pubkey: [u8; 32] = std.crypto.ed25519_public(seed)
+    let pub_hex: str = discord.webhook.hex_encode(pubkey[0..32])
+    assert pub_hex.len() == 64u64
+
+    let timestamp: str = "1700000000"
+    let body: str = r#"{"type":1}"#
+    let msg = std.bytes.Bytes.new()
+    msg.push_str(timestamp)
+    msg.push_str(body)
+    let sig: [u8; 64] = std.crypto.ed25519_sign_bytes(seed, msg.view_of())
+    let sig_hex: str = discord.webhook.hex_encode(sig[0..64])
+    assert sig_hex.len() == 128u64
+
+    // Valid signature.
+    assert discord.webhook.verify_signature(pub_hex, sig_hex, timestamp, body)
+    // Hex decoding is case-insensitive.
+    assert discord.webhook.verify_signature(
+        std.text.upper(pub_hex), std.text.upper(sig_hex), timestamp, body)
+
+    // Tampered timestamp / body.
+    assert !discord.webhook.verify_signature(pub_hex, sig_hex, "1700000001", body)
+    assert !discord.webhook.verify_signature(pub_hex, sig_hex, "170000000", body)
+    assert !discord.webhook.verify_signature(pub_hex, sig_hex, timestamp, r#"{"type":2}"#)
+    assert !discord.webhook.verify_signature(pub_hex, sig_hex, timestamp, r#"{"type":1} "#)
+    assert !discord.webhook.verify_signature(pub_hex, sig_hex, timestamp, "")
+    assert !discord.webhook.verify_signature(pub_hex, sig_hex, "", body)
+
+    // Order matters: signing body + timestamp must not verify as timestamp + body.
+    let swapped = std.bytes.Bytes.new()
+    swapped.push_str(body)
+    swapped.push_str(timestamp)
+    let swapped_sig: [u8; 64] = std.crypto.ed25519_sign_bytes(seed, swapped.view_of())
+    let swapped_hex: str = discord.webhook.hex_encode(swapped_sig[0..64])
+    assert !discord.webhook.verify_signature(pub_hex, swapped_hex, timestamp, body)
+    assert discord.webhook.verify_signature(pub_hex, swapped_hex, "", "${body}${timestamp}")
+
+    // Tampered signature bytes.
+    assert !discord.webhook.verify_signature(pub_hex, flip_hex_at(sig_hex, 0u64), timestamp, body)
+    assert !discord.webhook.verify_signature(pub_hex, flip_hex_at(sig_hex, 64u64), timestamp, body)
+    assert !discord.webhook.verify_signature(pub_hex, flip_hex_at(sig_hex, 127u64), timestamp, body)
+    assert !discord.webhook.verify_signature(pub_hex, "00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000", timestamp, body)
+
+    // Wrong public key.
+    let other_seed: [u8; 32] = [9u8; 32]
+    let other_pub: [u8; 32] = std.crypto.ed25519_public(other_seed)
+    let other_pub_hex: str = discord.webhook.hex_encode(other_pub[0..32])
+    assert other_pub_hex != pub_hex
+    assert !discord.webhook.verify_signature(other_pub_hex, sig_hex, timestamp, body)
+
+    // Malformed inputs return false and never trap.
+    assert !discord.webhook.verify_signature("", sig_hex, timestamp, body)
+    assert !discord.webhook.verify_signature(pub_hex, "", timestamp, body)
+    assert !discord.webhook.verify_signature("zzzz", sig_hex, timestamp, body)
+    assert !discord.webhook.verify_signature(pub_hex, "zzzz", timestamp, body)
+    // Odd lengths.
+    assert !discord.webhook.verify_signature(pub_hex[0..63], sig_hex, timestamp, body)
+    assert !discord.webhook.verify_signature("${pub_hex}0", sig_hex, timestamp, body)
+    assert !discord.webhook.verify_signature(pub_hex, sig_hex[0..127], timestamp, body)
+    assert !discord.webhook.verify_signature(pub_hex, "${sig_hex}0", timestamp, body)
+    // Correct lengths but non-hex characters.
+    assert !discord.webhook.verify_signature(
+        "gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg", sig_hex, timestamp, body)
+    assert !discord.webhook.verify_signature(
+        pub_hex, "gggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggggg", timestamp, body)
+    // All-zero key is not a valid Ed25519 point.
+    assert !discord.webhook.verify_signature(
+        "0000000000000000000000000000000000000000000000000000000000000000", sig_hex, timestamp, body)
+
+    // Empty timestamp and body: signature over zero bytes.
+    let empty_msg: Vec<u8> = []
+    let empty_sig: [u8; 64] = std.crypto.ed25519_sign_bytes(seed, empty_msg.view_of())
+    let empty_sig_hex: str = discord.webhook.hex_encode(empty_sig[0..64])
+    assert discord.webhook.verify_signature(pub_hex, empty_sig_hex, "", "")
+    assert !discord.webhook.verify_signature(pub_hex, empty_sig_hex, "0", "")
+}
+
+test "webhook signature matches RFC 8032 test vector 1" {
+    // RFC 8032 section 7.1, TEST 1 (empty message):
+    //   secret  9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60
+    //   public  d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a
+    //   sig     e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e06522490155
+    //          5fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b
+    let seed_hex: str = "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60"
+    let seed_vec: Vec<u8> = discord.webhook.hex_decode(seed_hex) ?? Vec.new<u8>()
+    assert seed_vec.len() == 32u64
+    let seed: [u8; 32] = [0u8; 32]
+    for i in 0..32u64 { seed[i] = seed_vec[i] }
+
+    let pubkey: [u8; 32] = std.crypto.ed25519_public(seed)
+    let pub_hex: str = discord.webhook.hex_encode(pubkey[0..32])
+    assert pub_hex == "d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a"
+
+    let empty_msg: Vec<u8> = []
+    let sig: [u8; 64] = std.crypto.ed25519_sign_bytes(seed, empty_msg.view_of())
+    let sig_hex: str = discord.webhook.hex_encode(sig[0..64])
+    assert sig_hex
+        == "e5564300c360ac729086e2cc806e828a84877f1eb8e5d974d873e065224901555fb8821590a33bacc61e39701cf9b46bd25bf5f0595bbe24655141438e7a100b"
+
+    // Empty timestamp + empty body is the empty message.
+    assert discord.webhook.verify_signature(pub_hex, sig_hex, "", "")
+    assert !discord.webhook.verify_signature(pub_hex, sig_hex, "x", "")
+}
+
+test "format escapes preserve non-ASCII text" {
+    let source: str = "héllo 日本語 *bold*"
+    let escaped: str = discord.format.escape_markdown(source)
+    assert escaped == "héllo 日本語 \\*bold\\*"
+    let code: str = discord.format.escape_code_block("a `b` 日本")
+    assert code == "a 'b' 日本"
+    let quoted: str = discord.format.quote_block("一\n二")
+    assert quoted == "> 一\n> 二"
+    let empty: str = discord.format.quote_block("")
+    assert empty == "> "
+}

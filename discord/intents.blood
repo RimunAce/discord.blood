@@ -1,0 +1,81 @@
+/// Gateway intent bit masks and helpers.
+///
+/// Verified against https://discord.com/developers/docs/topics/gateway (Gateway Intents table)
+/// on 2026-12-24. Documented intent bits are 0..=16, 20, 21, 24 and 25. Bits 17..=19,
+/// 22..=23 and 26..=63 are not documented and intentionally have no constants.
+///
+/// Each constant is the bit mask itself (so `intents` is `GUILDS | GUILD_MESSAGES | ...`),
+/// not an index.
+namespace discord.intents
+
+pub const GUILDS: u64 = 1u64 << 0u64
+pub const GUILD_MEMBERS: u64 = 1u64 << 1u64
+pub const GUILD_MODERATION: u64 = 1u64 << 2u64
+/// Formerly documented as `GUILD_EMOJIS_AND_STICKERS`; current docs use `GUILD_EXPRESSIONS`.
+pub const GUILD_EXPRESSIONS: u64 = 1u64 << 3u64
+/// Deprecated alias of `GUILD_EXPRESSIONS` (the name used in older docs and libraries).
+pub const GUILD_EMOJIS_AND_STICKERS: u64 = GUILD_EXPRESSIONS
+pub const GUILD_INTEGRATIONS: u64 = 1u64 << 4u64
+pub const GUILD_WEBHOOKS: u64 = 1u64 << 5u64
+pub const GUILD_INVITES: u64 = 1u64 << 6u64
+pub const GUILD_VOICE_STATES: u64 = 1u64 << 7u64
+pub const GUILD_PRESENCES: u64 = 1u64 << 8u64
+pub const GUILD_MESSAGES: u64 = 1u64 << 9u64
+pub const GUILD_MESSAGE_REACTIONS: u64 = 1u64 << 10u64
+pub const GUILD_MESSAGE_TYPING: u64 = 1u64 << 11u64
+pub const DIRECT_MESSAGES: u64 = 1u64 << 12u64
+pub const DIRECT_MESSAGE_REACTIONS: u64 = 1u64 << 13u64
+pub const DIRECT_MESSAGE_TYPING: u64 = 1u64 << 14u64
+pub const MESSAGE_CONTENT: u64 = 1u64 << 15u64
+pub const GUILD_SCHEDULED_EVENTS: u64 = 1u64 << 16u64
+// Bits 17, 18, 19: not documented as of 2026-12-24.
+pub const AUTO_MODERATION_CONFIGURATION: u64 = 1u64 << 20u64
+pub const AUTO_MODERATION_EXECUTION: u64 = 1u64 << 21u64
+// Bits 22, 23: not documented as of 2026-12-24.
+/// Documented as `GUILD_MESSAGE_POLLS (1 << 24)` in the current Gateway docs.
+pub const GUILD_MESSAGE_POLLS: u64 = 1u64 << 24u64
+/// Short alias of `GUILD_MESSAGE_POLLS`.
+pub const GUILD_POLLS: u64 = GUILD_MESSAGE_POLLS
+pub const DIRECT_MESSAGE_POLLS: u64 = 1u64 << 25u64
+// Bits 26..=63: not documented as of 2026-12-24.
+
+/// Intents that require approval/enabling in the Developer Portal: GUILD_PRESENCES,
+/// GUILD_MEMBERS and MESSAGE_CONTENT (`0x8102`).
+pub const PRIVILEGED: u64 = GUILD_PRESENCES | GUILD_MEMBERS | MESSAGE_CONTENT
+
+/// Every documented non-privileged intent (`0x3317efd`). Safe to request without approval.
+pub const DEFAULT: u64 = GUILDS | GUILD_MODERATION | GUILD_EXPRESSIONS | GUILD_INTEGRATIONS
+    | GUILD_WEBHOOKS | GUILD_INVITES | GUILD_VOICE_STATES | GUILD_MESSAGES
+    | GUILD_MESSAGE_REACTIONS | GUILD_MESSAGE_TYPING | DIRECT_MESSAGES
+    | DIRECT_MESSAGE_REACTIONS | DIRECT_MESSAGE_TYPING | GUILD_SCHEDULED_EVENTS
+    | AUTO_MODERATION_CONFIGURATION | AUTO_MODERATION_EXECUTION | GUILD_MESSAGE_POLLS
+    | DIRECT_MESSAGE_POLLS
+
+/// Every documented intent, privileged included (`0x331ffff`).
+pub const ALL: u64 = DEFAULT | PRIVILEGED
+
+/// True when `bit` is present in `mask` (`(mask & bit) == bit`) and `bit` is non-zero.
+/// With a single-bit constant this is a membership test; with several bits it requires all.
+pub fn has(mask: u64, bit: u64) -> bool {
+    bit != 0u64 && (mask & bit) == bit
+}
+
+/// True when at least one bit of `bits` is present in `mask` (false when `bits == 0`).
+pub fn has_any(mask: u64, bits: u64) -> bool {
+    (mask & bits) != 0u64
+}
+
+/// Adds `bit` to `mask` (bitwise OR).
+pub fn combine(mask: u64, bit: u64) -> u64 {
+    mask | bit
+}
+
+/// Removes `bit` from `mask` (bitwise AND NOT).
+pub fn without(mask: u64, bit: u64) -> u64 {
+    mask & ~bit
+}
+
+/// True when `mask` requests at least one privileged intent.
+pub fn is_privileged(mask: u64) -> bool {
+    (mask & PRIVILEGED) != 0u64
+}

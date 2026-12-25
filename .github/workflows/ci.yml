@@ -1,0 +1,39 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Install Blood 0.0.22
+        shell: pwsh
+        run: |
+          $archive = Join-Path $env:RUNNER_TEMP 'blood.zip'
+          $tool = Join-Path $env:RUNNER_TEMP 'blood'
+          Invoke-WebRequest 'https://github.com/anomalyco/blood/releases/download/v0.0.22/blood-0.0.22-windows-x86_64.zip' -OutFile $archive
+          $expected = '52292dd17861f8f33edab7b8f395e52487d184c5da01c6e2392d2cb2132cfbff'
+          if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne $expected) { throw 'Blood archive checksum mismatch' }
+          New-Item -ItemType Directory -Path $tool | Out-Null
+          tar.exe -xf $archive -C $tool
+          if ($LASTEXITCODE -ne 0) { throw 'Blood archive extraction failed' }
+          "$(Join-Path $tool 'bin')" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          "BLOOD_STD_STORE=$(Join-Path $tool 'share\blood\std-store')" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Resolve package dependencies
+        run: blood pkg lock
+      - name: Check workspace
+        run: blood check
+      - name: Run offline tests
+        run: blood test discord
+      - name: Check generated routes
+        run: python tools/gen_routes.py --check

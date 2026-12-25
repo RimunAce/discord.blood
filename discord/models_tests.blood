@@ -1,0 +1,100 @@
+namespace discord.model_tests
+
+test "user models decode missing, null and present optional fields" {
+    let u: discord.model.User = std.json.decode<discord.model.User>(r#"{"id":"80351110224678912","username":"Nelly","discriminator":"0","global_name":"Nelly","avatar":null,"bot":false,"public_flags":64,"banner":"abc","accent_color":16711680}"#)?
+    assert u.id == "80351110224678912"
+    assert u.global_name == .Some("Nelly")
+    assert u.avatar is .None
+    assert u.banner == .Some("abc")
+    assert u.accent_color == .Some(16711680)
+    assert u.flags == 0 && !u.bot
+
+    let minimal: discord.model.User = std.json.decode<discord.model.User>(r#"{"id":"1","username":"x"}"#)?
+    assert minimal.discriminator == "0" && minimal.global_name is .None
+}
+
+test "guild, roles, emojis and member models decode with omitted sections" {
+    let raw: str = r#"{"id":"10","name":"Blood Hall","owner_id":"1","roles":[{"id":"10","name":"@everyone","permissions":"104324673","position":0,"color":0,"hoist":false,"managed":false,"mentionable":false,"flags":0},{"id":"11","name":"Mod","permissions":"268435456","position":1,"color":3447003,"hoist":true,"managed":false,"mentionable":true,"tags":{"bot_id":"99"}}],"emojis":[{"id":"77","name":"blood","roles":[],"require_colons":true,"managed":false,"animated":false,"available":true}],"channels":[{"id":"20","type":0,"guild_id":"10","name":"general","position":3,"permission_overwrites":[{"id":"10","type":0,"allow":"1024","deny":"2048"}],"nsfw":false}],"members":[{"user":{"id":"1","username":"owner"},"roles":["11"],"joined_at":"2026-01-01T00:00:00+00:00","deaf":false,"mute":false,"flags":0}],"features":["COMMUNITY"],"premium_progress_bar_enabled":false,"unavailable":false}"#
+    let g: discord.model.Guild = std.json.decode<discord.model.Guild>(raw)?
+    assert g.id == "10" && g.name == "Blood Hall" && g.owner_id == .Some("1")
+    assert g.roles.len() == 2 && g.roles[1].hoist && g.roles[1].tags is .Some(t) && t.bot_id == .Some("99")
+    assert g.emojis[0].name == .Some("blood")
+    assert g.channels[0].permission_overwrites[0].deny == "2048"
+    assert g.members[0].roles == ["11"]
+
+    let partial: discord.model.Guild = std.json.decode<discord.model.Guild>(r#"{"id":"10","unavailable":true}"#)?
+    assert partial.unavailable && partial.name == "" && partial.roles.len() == 0
+}
+
+test "channel models cover threads, DMs, forums and video" {
+    let thread: discord.model.Channel = std.json.decode<discord.model.Channel>(r#"{"id":"30","type":11,"guild_id":"10","parent_id":"20","name":"help","owner_id":"1","message_count":5,"member_count":2,"applied_tags":["a"],"thread_metadata":{"archived":false,"auto_archive_duration":1440,"locked":false,"invitable":true,"create_timestamp":"2026-01-01T00:00:00+00:00"},"flags":0}"#)?
+    assert thread.kind == 11 && thread.parent_id == .Some("20")
+    assert thread.thread_metadata is .Some(tm) && tm.auto_archive_duration == 1440
+    let dm: discord.model.Channel = std.json.decode<discord.model.Channel>(r#"{"id":"40","type":1,"recipients":[{"id":"2","username":"friend"}],"last_message_id":"99"}"#)?
+    assert dm.kind == 1 && dm.recipients[0].username == "friend"
+    let forum: discord.model.Channel = std.json.decode<discord.model.Channel>(r#"{"id":"50","type":15,"guild_id":"10","name":"ideas","available_tags":[{"id":"t1","name":"accepted","moderated":false}]}"#)?
+    assert forum.available_tags[0].name == "accepted"
+}
+
+test "message model decodes embeds, attachments, components, reactions and references" {
+    let raw: str = r#"{"id":"100","channel_id":"200","author":{"id":"300","username":"alice","discriminator":"0"},"content":"reply text","timestamp":"2026-12-24T01:02:03.000Z","edited_timestamp":null,"tts":false,"mention_everyone":false,"mentions":[{"id":"301","username":"bob"}],"mention_roles":["11"],"attachments":[{"id":"1","filename":"a.png","size":123,"url":"https://cdn.discordapp.com/attachments/200/1/a.png","proxy_url":"https://media.discordapp.net/attachments/200/1/a.png","width":10,"height":20}],"embeds":[{"type":"rich","title":"Hello","description":"World","color":16711680,"fields":[{"name":"k","value":"v","inline":true}],"footer":{"text":"foot"},"image":{"url":"https://example.invalid/i.png"},"author":{"name":"A"}}],"pinned":true,"type":19,"flags":64,"components":[{"type":1,"components":[{"type":2,"style":1,"label":"Click","custom_id":"btn:1","disabled":false},{"type":2,"style":5,"label":"Docs","url":"https://example.invalid"}]},{"type":3,"custom_id":"pick","options":[{"label":"One","value":"1","default":false}]}],"sticker_items":[{"id":"5","name":"wave","format_type":1}],"reactions":[{"count":3,"me":true,"emoji":{"id":null,"name":"🔥"}}],"referenced_message":{"id":"99","channel_id":"200","content":"original","author":{"id":"302","username":"carol"}},"message_reference":{"message_id":"99","channel_id":"200","guild_id":"10","fail_if_not_exists":false},"interaction":{"id":"7","type":2,"name":"echo","user":{"id":"300","username":"alice"}},"poll":{"question":{"text":"Pick"},"answers":[{"answer_id":1,"poll_media":{"text":"A"}}],"expiry":"2026-12-25T00:00:00.000Z","allow_multiselect":false,"layout_type":1}}"#
+    let m: discord.model.Message = std.json.decode<discord.model.Message>(raw)?
+    assert m.id == "100" && m.channel_id == "200" && m.content == "reply text"
+    assert m.kind == 19 && m.flags == 64 && m.pinned
+    assert m.author.username == "alice"
+    assert m.mentions[0].id == "301" && m.mention_roles == ["11"]
+    assert m.attachments[0].width == .Some(10)
+    assert m.embeds[0].color == .Some(16711680)
+    assert m.embeds[0].kind == .Some("rich")
+    assert m.embeds[0].fields[0].inline && m.embeds[0].footer is .Some(f) && f.text == "foot"
+    assert m.components[0].kind == 1 && m.components[0].components.len() == 2
+    assert m.components[0].components[0].custom_id == .Some("btn:1")
+    assert m.components[0].components[1].url == .Some("https://example.invalid")
+    assert m.components[1].options[0].value == "1"
+    assert m.sticker_items[0].name == "wave"
+    assert m.reactions[0].count == 3 && m.reactions[0].emoji.name == .Some("🔥")
+    assert m.referenced_message is .Some(r) && r.id == "99" && r.content == "original"
+    assert m.message_reference is .Some(mr) && mr.message_id == .Some("99")
+    assert m.interaction is .Some(i) && i.name == "echo"
+    assert m.poll is .Some(p) && p.answers[0].poll_media.text == .Some("A")
+}
+
+test "interaction model decodes component and modal submits" {
+    let component: discord.model.Interaction = std.json.decode<discord.model.Interaction>(r#"{"id":"1","application_id":"2","type":3,"token":"tok","version":1,"data":{"custom_id":"btn:1","component_type":2,"values":[]},"channel_id":"5","message":{"id":"6","channel_id":"5","content":"old"}}"#)?
+    assert component.kind == 3
+    assert component.data is .Some(d) && d.custom_id == .Some("btn:1") && d.component_type == .Some(2)
+    assert component.message is .Some(m) && m.id == "6"
+
+    let modal: discord.model.Interaction = std.json.decode<discord.model.Interaction>(r#"{"id":"1","application_id":"2","type":5,"token":"tok","data":{"custom_id":"modal:feedback","components":[{"type":1,"components":[{"type":4,"custom_id":"text","value":"great"}]}]}}"#)?
+    assert modal.data is .Some(md) && md.custom_id == .Some("modal:feedback") && md.components.len() == 1
+    let md_data: discord.model.InteractionData = modal.data ?? discord.model.InteractionData {}
+    assert md_data.components[0].components[0].value == .Some("great")
+}
+
+test "webhook, invite, scheduled event and audit log models" {
+    let wh: discord.model.Webhook = std.json.decode<discord.model.Webhook>(r#"{"id":"1","type":1,"guild_id":"10","channel_id":"20","name":"hook","token":"secret","user":{"id":"2","username":"bot"},"url":"https://discord.com/api/webhooks/1/secret"}"#)?
+    assert wh.kind == 1 && wh.token == .Some("secret") && wh.url == .Some("https://discord.com/api/webhooks/1/secret")
+
+    let invite: discord.model.Invite = std.json.decode<discord.model.Invite>(r#"{"type":0,"code":"abc","guild":{"id":"10","name":"G"},"channel":{"id":"20","type":0,"name":"general"},"approximate_member_count":12,"approximate_presence_count":3,"expires_at":null}"#)?
+    assert invite.code == "abc" && invite.guild is .Some(g) && g.name == "G"
+    assert invite.channel is .Some(c) && c.name == .Some("general")
+
+    let event: discord.model.GuildScheduledEvent = std.json.decode<discord.model.GuildScheduledEvent>(r#"{"id":"1","guild_id":"10","channel_id":"20","name":"Launch","scheduled_start_time":"2026-12-31T23:00:00.000Z","privacy_level":2,"status":1,"entity_type":3,"entity_metadata":{"location":"voice"}}"#)?
+    assert event.name == "Launch" && event.entity_metadata is .Some(meta) && meta.get("location")?.as_str() == .Some("voice")
+
+    let log: discord.model.AuditLog = std.json.decode<discord.model.AuditLog>(r#"{"audit_log_entries":[{"id":"1","action_type":20,"user_id":"2","target_id":"3","changes":[{"key":"nick","old_value":"a","new_value":"b"}],"reason":"cleanup"}],"users":[{"id":"2","username":"mod"}],"webhooks":[],"integrations":[],"threads":[]}"#)?
+    assert log.audit_log_entries[0].changes[0].new_value is .Some(v) && v.as_str() == .Some("b")
+    assert log.audit_log_entries[0].reason == .Some("cleanup")
+}
+
+test "monetization and command models decode" {
+    let ent: discord.model.Entitlement = std.json.decode<discord.model.Entitlement>(r#"{"id":"1","sku_id":"2","application_id":"3","user_id":"4","type":8,"guild_id":null,"starts_at":"2026-01-01T00:00:00+00:00","ends_at":null,"consumed":false,"deleted":false}"#)?
+    assert ent.kind == 8 && ent.guild_id is .None && ent.consumed == .Some(false)
+    let sub: discord.model.Subscription = std.json.decode<discord.model.Subscription>(r#"{"id":"1","user_id":"4","sku_ids":["2"],"entitlement_ids":["1"],"current_period_start":"2026-01-01T00:00:00+00:00","current_period_end":"2026-02-01T00:00:00+00:00","status":0,"renewal_sku_ids":null}"#)?
+    assert sub.status == 0 && sub.sku_ids == ["2"]
+
+    let cmd: discord.model.ApplicationCommand = std.json.decode<discord.model.ApplicationCommand>(r#"{"id":"1","application_id":"2","version":"3","type":1,"name":"echo","description":"Echo text","options":[{"type":3,"name":"text","description":"Text","required":true,"choices":[{"name":"Hi","value":"hi"}]}],"default_member_permissions":"8192","dm_permission":true,"integration_types":[0],"contexts":[0,1,2]}"#)?
+    assert cmd.name == "echo" && cmd.options[0].required
+    assert cmd.options[0].choices[0].value.as_str() == .Some("hi")
+    assert cmd.contexts == .Some([0u64, 1u64, 2u64])
+}

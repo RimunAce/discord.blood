@@ -1,0 +1,460 @@
+/// Gateway dispatch types and the pure payload parser.
+namespace discord.gateway
+
+/// A fully decoded dispatch event. `Unknown` preserves future/rare events as JSON;
+/// `DecodeFailed` preserves the raw payload when a known event does not match its model.
+@derive(std.Eq)
+pub enum GatewayEvent {
+    Ready(discord.model.Ready),
+    Resumed,
+    ApplicationCommandPermissionsUpdate(discord.model.CommandPermissionsUpdateEvent),
+    AutoModerationRuleCreate(discord.model.AutoModerationRule),
+    AutoModerationRuleUpdate(discord.model.AutoModerationRule),
+    AutoModerationRuleDelete(discord.model.AutoModerationRule),
+    ChannelCreate(discord.model.Channel),
+    ChannelUpdate(discord.model.Channel),
+    ChannelDelete(discord.model.Channel),
+    ChannelPinsUpdate(discord.model.ChannelPinsUpdateEvent),
+    ThreadCreate(discord.model.Channel),
+    ThreadUpdate(discord.model.Channel),
+    ThreadDelete(discord.model.Channel),
+    ThreadListSync(discord.model.ThreadListSyncEvent),
+    ThreadMemberUpdate(discord.model.ThreadMember),
+    ThreadMembersUpdate(discord.model.ThreadMembersUpdateEvent),
+    GuildCreate(discord.model.Guild),
+    GuildUpdate(discord.model.Guild),
+    GuildDelete(discord.model.PartialGuild),
+    GuildAuditLogEntryCreate(discord.model.AuditLogEntry),
+    GuildBanAdd(discord.model.GuildBanEvent),
+    GuildBanRemove(discord.model.GuildBanEvent),
+    GuildEmojisUpdate(discord.model.GuildEmojisUpdateEvent),
+    GuildStickersUpdate(discord.model.GuildStickersUpdateEvent),
+    GuildIntegrationsUpdate(discord.model.GuildIntegrationsUpdateEvent),
+    GuildMemberAdd(discord.model.GuildMember),
+    GuildMemberRemove(discord.model.GuildMemberRemoveEvent),
+    GuildMemberUpdate(discord.model.GuildMember),
+    GuildMembersChunk(discord.model.GuildMembersChunk),
+    GuildRoleCreate(discord.model.GuildRoleEvent),
+    GuildRoleUpdate(discord.model.GuildRoleEvent),
+    GuildRoleDelete(discord.model.GuildRoleDeleteEvent),
+    GuildScheduledEventCreate(discord.model.GuildScheduledEvent),
+    GuildScheduledEventUpdate(discord.model.GuildScheduledEvent),
+    GuildScheduledEventDelete(discord.model.GuildScheduledEvent),
+    GuildScheduledEventUserAdd(discord.model.EventUserAction),
+    GuildScheduledEventUserRemove(discord.model.EventUserAction),
+    GuildSoundboardSoundCreate(discord.model.SoundboardSound),
+    GuildSoundboardSoundUpdate(discord.model.SoundboardSound),
+    GuildSoundboardSoundDelete(discord.model.SoundboardSound),
+    IntegrationCreate(discord.model.Integration),
+    IntegrationUpdate(discord.model.Integration),
+    IntegrationDelete(discord.model.IntegrationDeleteEvent),
+    InviteCreate(discord.model.Invite),
+    InviteDelete(discord.model.InviteDeleteEvent),
+    MessageCreate(discord.model.Message),
+    MessageUpdate(discord.model.Message),
+    MessageDelete(discord.model.MessageDeleteEvent),
+    MessageDeleteBulk(discord.model.MessageDeleteBulkEvent),
+    MessageReactionAdd(discord.model.MessageReactionEvent),
+    MessageReactionRemove(discord.model.MessageReactionEvent),
+    MessageReactionRemoveAll(discord.model.MessageReactionEvent),
+    MessageReactionRemoveEmoji(discord.model.MessageReactionEvent),
+    TypingStart(discord.model.TypingStartEvent),
+    UserUpdate(discord.model.User),
+    VoiceStateUpdate(discord.model.VoiceState),
+    VoiceServerUpdate(discord.model.VoiceServerUpdateEvent),
+    WebhooksUpdate(discord.model.WebhooksUpdateEvent),
+    InteractionCreate(discord.model.Interaction),
+    StageInstanceCreate(discord.model.StageInstance),
+    StageInstanceUpdate(discord.model.StageInstance),
+    StageInstanceDelete(discord.model.StageInstance),
+    EntitlementCreate(discord.model.Entitlement),
+    EntitlementUpdate(discord.model.Entitlement),
+    EntitlementDelete(discord.model.Entitlement),
+    SubscriptionCreate(discord.model.Subscription),
+    SubscriptionUpdate(discord.model.Subscription),
+    SubscriptionDelete(discord.model.Subscription),
+    PresenceUpdate(discord.model.PresenceUpdateEvent),
+    Unknown {
+        name: str,
+        data: std.json.Value,
+    },
+    DecodeFailed {
+        name: str,
+        detail: str,
+        data: std.json.Value,
+    },
+}
+
+priv fn decode_event<T: std.Json>(text: str) -> Result<T, std.json.Bad> {
+    try {
+        Result<T, std.json.Bad>.Ok(std.json.decode<T>(text)?)
+    } catch {
+        bad => Result<T, std.json.Bad>.Err(bad),
+    }
+}
+
+priv fn decode_failed(name: str, bad: std.json.Bad, data: std.json.Value) -> GatewayEvent {
+    GatewayEvent.DecodeFailed {
+        name: name.clone(),
+        detail: bad.format(),
+        data: data.clone(),
+    }
+}
+
+/// Decodes a dispatch event's `d` payload according to its gateway event name.
+pub fn parse_dispatch(name: str, data: std.json.Value) -> GatewayEvent {
+    if name == "RESUMED" { return GatewayEvent.Resumed }
+    let text: str = data.encode()
+    match name {
+        "READY" => match decode_event<discord.model.Ready>(text) {
+            .Ok(v) => GatewayEvent.Ready(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "APPLICATION_COMMAND_PERMISSIONS_UPDATE" => match decode_event<discord.model.CommandPermissionsUpdateEvent>(text) {
+            .Ok(v) => GatewayEvent.ApplicationCommandPermissionsUpdate(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "AUTO_MODERATION_RULE_CREATE" => match decode_event<discord.model.AutoModerationRule>(text) {
+            .Ok(v) => GatewayEvent.AutoModerationRuleCreate(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "AUTO_MODERATION_RULE_UPDATE" => match decode_event<discord.model.AutoModerationRule>(text) {
+            .Ok(v) => GatewayEvent.AutoModerationRuleUpdate(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "AUTO_MODERATION_RULE_DELETE" => match decode_event<discord.model.AutoModerationRule>(text) {
+            .Ok(v) => GatewayEvent.AutoModerationRuleDelete(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "CHANNEL_CREATE" => match decode_event<discord.model.Channel>(text) {
+            .Ok(v) => GatewayEvent.ChannelCreate(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "CHANNEL_UPDATE" => match decode_event<discord.model.Channel>(text) {
+            .Ok(v) => GatewayEvent.ChannelUpdate(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "CHANNEL_DELETE" => match decode_event<discord.model.Channel>(text) {
+            .Ok(v) => GatewayEvent.ChannelDelete(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "CHANNEL_PINS_UPDATE" => match decode_event<discord.model.ChannelPinsUpdateEvent>(text) {
+            .Ok(v) => GatewayEvent.ChannelPinsUpdate(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "THREAD_CREATE" => match decode_event<discord.model.Channel>(text) {
+            .Ok(v) => GatewayEvent.ThreadCreate(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "THREAD_UPDATE" => match decode_event<discord.model.Channel>(text) {
+            .Ok(v) => GatewayEvent.ThreadUpdate(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "THREAD_DELETE" => match decode_event<discord.model.Channel>(text) {
+            .Ok(v) => GatewayEvent.ThreadDelete(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "THREAD_LIST_SYNC" => match decode_event<discord.model.ThreadListSyncEvent>(text) {
+            .Ok(v) => GatewayEvent.ThreadListSync(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "THREAD_MEMBER_UPDATE" => match decode_event<discord.model.ThreadMember>(text) {
+            .Ok(v) => GatewayEvent.ThreadMemberUpdate(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "THREAD_MEMBERS_UPDATE" => match decode_event<discord.model.ThreadMembersUpdateEvent>(text) {
+            .Ok(v) => GatewayEvent.ThreadMembersUpdate(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "GUILD_CREATE" => match decode_event<discord.model.Guild>(text) {
+            .Ok(v) => GatewayEvent.GuildCreate(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "GUILD_UPDATE" => match decode_event<discord.model.Guild>(text) {
+            .Ok(v) => GatewayEvent.GuildUpdate(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "GUILD_DELETE" => match decode_event<discord.model.PartialGuild>(text) {
+            .Ok(v) => GatewayEvent.GuildDelete(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "GUILD_AUDIT_LOG_ENTRY_CREATE" => match decode_event<discord.model.AuditLogEntry>(text) {
+            .Ok(v) => GatewayEvent.GuildAuditLogEntryCreate(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "GUILD_BAN_ADD" => match decode_event<discord.model.GuildBanEvent>(text) {
+            .Ok(v) => GatewayEvent.GuildBanAdd(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "GUILD_BAN_REMOVE" => match decode_event<discord.model.GuildBanEvent>(text) {
+            .Ok(v) => GatewayEvent.GuildBanRemove(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "GUILD_EMOJIS_UPDATE" => match decode_event<discord.model.GuildEmojisUpdateEvent>(text) {
+            .Ok(v) => GatewayEvent.GuildEmojisUpdate(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "GUILD_STICKERS_UPDATE" => match decode_event<discord.model.GuildStickersUpdateEvent>(text) {
+            .Ok(v) => GatewayEvent.GuildStickersUpdate(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "GUILD_INTEGRATIONS_UPDATE" => match decode_event<discord.model.GuildIntegrationsUpdateEvent>(text) {
+            .Ok(v) => GatewayEvent.GuildIntegrationsUpdate(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "GUILD_MEMBER_ADD" => match decode_event<discord.model.GuildMember>(text) {
+            .Ok(v) => GatewayEvent.GuildMemberAdd(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "GUILD_MEMBER_REMOVE" => match decode_event<discord.model.GuildMemberRemoveEvent>(text) {
+            .Ok(v) => GatewayEvent.GuildMemberRemove(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "GUILD_MEMBER_UPDATE" => match decode_event<discord.model.GuildMember>(text) {
+            .Ok(v) => GatewayEvent.GuildMemberUpdate(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "GUILD_MEMBERS_CHUNK" => match decode_event<discord.model.GuildMembersChunk>(text) {
+            .Ok(v) => GatewayEvent.GuildMembersChunk(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "GUILD_ROLE_CREATE" => match decode_event<discord.model.GuildRoleEvent>(text) {
+            .Ok(v) => GatewayEvent.GuildRoleCreate(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "GUILD_ROLE_UPDATE" => match decode_event<discord.model.GuildRoleEvent>(text) {
+            .Ok(v) => GatewayEvent.GuildRoleUpdate(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "GUILD_ROLE_DELETE" => match decode_event<discord.model.GuildRoleDeleteEvent>(text) {
+            .Ok(v) => GatewayEvent.GuildRoleDelete(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "GUILD_SCHEDULED_EVENT_CREATE" => match decode_event<discord.model.GuildScheduledEvent>(text) {
+            .Ok(v) => GatewayEvent.GuildScheduledEventCreate(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "GUILD_SCHEDULED_EVENT_UPDATE" => match decode_event<discord.model.GuildScheduledEvent>(text) {
+            .Ok(v) => GatewayEvent.GuildScheduledEventUpdate(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "GUILD_SCHEDULED_EVENT_DELETE" => match decode_event<discord.model.GuildScheduledEvent>(text) {
+            .Ok(v) => GatewayEvent.GuildScheduledEventDelete(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "GUILD_SCHEDULED_EVENT_USER_ADD" => match decode_event<discord.model.EventUserAction>(text) {
+            .Ok(v) => GatewayEvent.GuildScheduledEventUserAdd(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "GUILD_SCHEDULED_EVENT_USER_REMOVE" => match decode_event<discord.model.EventUserAction>(text) {
+            .Ok(v) => GatewayEvent.GuildScheduledEventUserRemove(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "GUILD_SOUNDBOARD_SOUND_CREATE" => match decode_event<discord.model.SoundboardSound>(text) {
+            .Ok(v) => GatewayEvent.GuildSoundboardSoundCreate(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "GUILD_SOUNDBOARD_SOUND_UPDATE" => match decode_event<discord.model.SoundboardSound>(text) {
+            .Ok(v) => GatewayEvent.GuildSoundboardSoundUpdate(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "GUILD_SOUNDBOARD_SOUND_DELETE" => match decode_event<discord.model.SoundboardSound>(text) {
+            .Ok(v) => GatewayEvent.GuildSoundboardSoundDelete(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "INTEGRATION_CREATE" => match decode_event<discord.model.Integration>(text) {
+            .Ok(v) => GatewayEvent.IntegrationCreate(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "INTEGRATION_UPDATE" => match decode_event<discord.model.Integration>(text) {
+            .Ok(v) => GatewayEvent.IntegrationUpdate(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "INTEGRATION_DELETE" => match decode_event<discord.model.IntegrationDeleteEvent>(text) {
+            .Ok(v) => GatewayEvent.IntegrationDelete(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "INVITE_CREATE" => match decode_event<discord.model.Invite>(text) {
+            .Ok(v) => GatewayEvent.InviteCreate(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "INVITE_DELETE" => match decode_event<discord.model.InviteDeleteEvent>(text) {
+            .Ok(v) => GatewayEvent.InviteDelete(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "MESSAGE_CREATE" => match decode_event<discord.model.Message>(text) {
+            .Ok(v) => GatewayEvent.MessageCreate(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "MESSAGE_UPDATE" => match decode_event<discord.model.Message>(text) {
+            .Ok(v) => GatewayEvent.MessageUpdate(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "MESSAGE_DELETE" => match decode_event<discord.model.MessageDeleteEvent>(text) {
+            .Ok(v) => GatewayEvent.MessageDelete(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "MESSAGE_DELETE_BULK" => match decode_event<discord.model.MessageDeleteBulkEvent>(text) {
+            .Ok(v) => GatewayEvent.MessageDeleteBulk(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "MESSAGE_REACTION_ADD" => match decode_event<discord.model.MessageReactionEvent>(text) {
+            .Ok(v) => GatewayEvent.MessageReactionAdd(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "MESSAGE_REACTION_REMOVE" => match decode_event<discord.model.MessageReactionEvent>(text) {
+            .Ok(v) => GatewayEvent.MessageReactionRemove(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "MESSAGE_REACTION_REMOVE_ALL" => match decode_event<discord.model.MessageReactionEvent>(text) {
+            .Ok(v) => GatewayEvent.MessageReactionRemoveAll(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "MESSAGE_REACTION_REMOVE_EMOJI" => match decode_event<discord.model.MessageReactionEvent>(text) {
+            .Ok(v) => GatewayEvent.MessageReactionRemoveEmoji(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "TYPING_START" => match decode_event<discord.model.TypingStartEvent>(text) {
+            .Ok(v) => GatewayEvent.TypingStart(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "USER_UPDATE" => match decode_event<discord.model.User>(text) {
+            .Ok(v) => GatewayEvent.UserUpdate(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "VOICE_STATE_UPDATE" => match decode_event<discord.model.VoiceState>(text) {
+            .Ok(v) => GatewayEvent.VoiceStateUpdate(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "VOICE_SERVER_UPDATE" => match decode_event<discord.model.VoiceServerUpdateEvent>(text) {
+            .Ok(v) => GatewayEvent.VoiceServerUpdate(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "WEBHOOKS_UPDATE" => match decode_event<discord.model.WebhooksUpdateEvent>(text) {
+            .Ok(v) => GatewayEvent.WebhooksUpdate(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "INTERACTION_CREATE" => match decode_event<discord.model.Interaction>(text) {
+            .Ok(v) => GatewayEvent.InteractionCreate(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "STAGE_INSTANCE_CREATE" => match decode_event<discord.model.StageInstance>(text) {
+            .Ok(v) => GatewayEvent.StageInstanceCreate(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "STAGE_INSTANCE_UPDATE" => match decode_event<discord.model.StageInstance>(text) {
+            .Ok(v) => GatewayEvent.StageInstanceUpdate(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "STAGE_INSTANCE_DELETE" => match decode_event<discord.model.StageInstance>(text) {
+            .Ok(v) => GatewayEvent.StageInstanceDelete(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "ENTITLEMENT_CREATE" => match decode_event<discord.model.Entitlement>(text) {
+            .Ok(v) => GatewayEvent.EntitlementCreate(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "ENTITLEMENT_UPDATE" => match decode_event<discord.model.Entitlement>(text) {
+            .Ok(v) => GatewayEvent.EntitlementUpdate(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "ENTITLEMENT_DELETE" => match decode_event<discord.model.Entitlement>(text) {
+            .Ok(v) => GatewayEvent.EntitlementDelete(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "SUBSCRIPTION_CREATE" => match decode_event<discord.model.Subscription>(text) {
+            .Ok(v) => GatewayEvent.SubscriptionCreate(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "SUBSCRIPTION_UPDATE" => match decode_event<discord.model.Subscription>(text) {
+            .Ok(v) => GatewayEvent.SubscriptionUpdate(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "SUBSCRIPTION_DELETE" => match decode_event<discord.model.Subscription>(text) {
+            .Ok(v) => GatewayEvent.SubscriptionDelete(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        "PRESENCE_UPDATE" => match decode_event<discord.model.PresenceUpdateEvent>(text) {
+            .Ok(v) => GatewayEvent.PresenceUpdate(v),
+            .Err(bad) => decode_failed(name, bad, data),
+        },
+        _ => GatewayEvent.Unknown { name: name.clone(), data: data.clone() },
+    }
+}
+
+/// Discord gateway event name for a decoded event (for logging/filtering).
+pub fn event_name(event: GatewayEvent) -> str {
+    match event {
+        .Ready(_) => "READY",
+        .Resumed => "RESUMED",
+        .ApplicationCommandPermissionsUpdate(_) => "APPLICATION_COMMAND_PERMISSIONS_UPDATE",
+        .AutoModerationRuleCreate(_) => "AUTO_MODERATION_RULE_CREATE",
+        .AutoModerationRuleUpdate(_) => "AUTO_MODERATION_RULE_UPDATE",
+        .AutoModerationRuleDelete(_) => "AUTO_MODERATION_RULE_DELETE",
+        .ChannelCreate(_) => "CHANNEL_CREATE",
+        .ChannelUpdate(_) => "CHANNEL_UPDATE",
+        .ChannelDelete(_) => "CHANNEL_DELETE",
+        .ChannelPinsUpdate(_) => "CHANNEL_PINS_UPDATE",
+        .ThreadCreate(_) => "THREAD_CREATE",
+        .ThreadUpdate(_) => "THREAD_UPDATE",
+        .ThreadDelete(_) => "THREAD_DELETE",
+        .ThreadListSync(_) => "THREAD_LIST_SYNC",
+        .ThreadMemberUpdate(_) => "THREAD_MEMBER_UPDATE",
+        .ThreadMembersUpdate(_) => "THREAD_MEMBERS_UPDATE",
+        .GuildCreate(_) => "GUILD_CREATE",
+        .GuildUpdate(_) => "GUILD_UPDATE",
+        .GuildDelete(_) => "GUILD_DELETE",
+        .GuildAuditLogEntryCreate(_) => "GUILD_AUDIT_LOG_ENTRY_CREATE",
+        .GuildBanAdd(_) => "GUILD_BAN_ADD",
+        .GuildBanRemove(_) => "GUILD_BAN_REMOVE",
+        .GuildEmojisUpdate(_) => "GUILD_EMOJIS_UPDATE",
+        .GuildStickersUpdate(_) => "GUILD_STICKERS_UPDATE",
+        .GuildIntegrationsUpdate(_) => "GUILD_INTEGRATIONS_UPDATE",
+        .GuildMemberAdd(_) => "GUILD_MEMBER_ADD",
+        .GuildMemberRemove(_) => "GUILD_MEMBER_REMOVE",
+        .GuildMemberUpdate(_) => "GUILD_MEMBER_UPDATE",
+        .GuildMembersChunk(_) => "GUILD_MEMBERS_CHUNK",
+        .GuildRoleCreate(_) => "GUILD_ROLE_CREATE",
+        .GuildRoleUpdate(_) => "GUILD_ROLE_UPDATE",
+        .GuildRoleDelete(_) => "GUILD_ROLE_DELETE",
+        .GuildScheduledEventCreate(_) => "GUILD_SCHEDULED_EVENT_CREATE",
+        .GuildScheduledEventUpdate(_) => "GUILD_SCHEDULED_EVENT_UPDATE",
+        .GuildScheduledEventDelete(_) => "GUILD_SCHEDULED_EVENT_DELETE",
+        .GuildScheduledEventUserAdd(_) => "GUILD_SCHEDULED_EVENT_USER_ADD",
+        .GuildScheduledEventUserRemove(_) => "GUILD_SCHEDULED_EVENT_USER_REMOVE",
+        .GuildSoundboardSoundCreate(_) => "GUILD_SOUNDBOARD_SOUND_CREATE",
+        .GuildSoundboardSoundUpdate(_) => "GUILD_SOUNDBOARD_SOUND_UPDATE",
+        .GuildSoundboardSoundDelete(_) => "GUILD_SOUNDBOARD_SOUND_DELETE",
+        .IntegrationCreate(_) => "INTEGRATION_CREATE",
+        .IntegrationUpdate(_) => "INTEGRATION_UPDATE",
+        .IntegrationDelete(_) => "INTEGRATION_DELETE",
+        .InviteCreate(_) => "INVITE_CREATE",
+        .InviteDelete(_) => "INVITE_DELETE",
+        .MessageCreate(_) => "MESSAGE_CREATE",
+        .MessageUpdate(_) => "MESSAGE_UPDATE",
+        .MessageDelete(_) => "MESSAGE_DELETE",
+        .MessageDeleteBulk(_) => "MESSAGE_DELETE_BULK",
+        .MessageReactionAdd(_) => "MESSAGE_REACTION_ADD",
+        .MessageReactionRemove(_) => "MESSAGE_REACTION_REMOVE",
+        .MessageReactionRemoveAll(_) => "MESSAGE_REACTION_REMOVE_ALL",
+        .MessageReactionRemoveEmoji(_) => "MESSAGE_REACTION_REMOVE_EMOJI",
+        .TypingStart(_) => "TYPING_START",
+        .UserUpdate(_) => "USER_UPDATE",
+        .VoiceStateUpdate(_) => "VOICE_STATE_UPDATE",
+        .VoiceServerUpdate(_) => "VOICE_SERVER_UPDATE",
+        .WebhooksUpdate(_) => "WEBHOOKS_UPDATE",
+        .InteractionCreate(_) => "INTERACTION_CREATE",
+        .StageInstanceCreate(_) => "STAGE_INSTANCE_CREATE",
+        .StageInstanceUpdate(_) => "STAGE_INSTANCE_UPDATE",
+        .StageInstanceDelete(_) => "STAGE_INSTANCE_DELETE",
+        .EntitlementCreate(_) => "ENTITLEMENT_CREATE",
+        .EntitlementUpdate(_) => "ENTITLEMENT_UPDATE",
+        .EntitlementDelete(_) => "ENTITLEMENT_DELETE",
+        .SubscriptionCreate(_) => "SUBSCRIPTION_CREATE",
+        .SubscriptionUpdate(_) => "SUBSCRIPTION_UPDATE",
+        .SubscriptionDelete(_) => "SUBSCRIPTION_DELETE",
+        .PresenceUpdate(_) => "PRESENCE_UPDATE",
+        .Unknown { name, .. } => name.clone(),
+        .DecodeFailed { name, .. } => name.clone(),
+    }
+}

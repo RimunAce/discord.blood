@@ -1,0 +1,101 @@
+namespace discord.rest_tests
+
+@derive(std.Json)
+priv struct GatewayUrl {
+    url: str = ""
+}
+
+test "query encoding handles spaces, slashes and UTF-8" {
+    assert discord.rest.encode_query("a b/c") == "a%20b%2Fc"
+    assert discord.rest.encode_query("日") == "%E6%97%A5"
+    assert discord.rest.query_suffix([]) == ""
+    assert discord.rest.query_suffix([("limit", "50"), ("q", "hello world")]) == "?limit=50&q=hello%20world"
+}
+
+test "REST request decodes JSON success" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), std.tasks.Tasks.Deterministic } {
+        http.ClientStubCtrl.on_get("/api/v10/gateway", 200, r#"{"url":"wss://gateway.discord.gg"}"#)
+        let c: discord.rest.RestClient = discord.rest.RestClient.new("test-token")
+        let resp: discord.rest.RestResponse = c.request(.Get, "/gateway")?
+        assert resp.status == 200 && resp.is_success()
+        let gw: GatewayUrl = resp.json<GatewayUrl>()?
+        assert gw.url == "wss://gateway.discord.gg"
+        assert http.ClientStubCtrl.request_count() == 1
+    }
+}
+
+test "REST error maps Discord API JSON" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), std.tasks.Tasks.Deterministic } {
+        http.ClientStubCtrl.on_get("/api/v10/channels/0", 404, r#"{"code":10003,"message":"Unknown Channel"}"#)
+        let c: discord.rest.RestClient = discord.rest.RestClient.public()
+        let got: str = try {
+            let _ = c.request_public(.Get, "/channels/0")?
+            "unexpected success"
+        } catch {
+            discord.rest.DiscordError.Api { status, error, .. } => {
+                assert status == 404
+                assert error.code == 10003
+                assert error.message == "Unknown Channel"
+                "api"
+            },
+            _ => "other",
+        }
+        assert got == "api"
+    }
+}
+
+test "REST retries 429 and reports botched retries" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), std.tasks.Tasks.Deterministic } {
+        http.ClientStubCtrl.on_get("/api/v10/limited", 429, r#"{"message":"rate limited","retry_after":0.0,"global":false}"#)
+        let c: discord.rest.RestClient = discord.rest.RestClient.new("test-token").with_max_retries(2)
+        let was_limited: bool = try {
+            let _ = c.request(.Get, "/limited")?
+            false
+        } catch {
+            discord.rest.DiscordError.Api { status, retry_after_ms, .. } => status == 429 && retry_after_ms == .Some(0),
+            _ => false,
+        }
+        assert was_limited
+        assert http.ClientStubCtrl.request_count() == 3
+    }
+}
+
+test "multipart layout is payload_json then files" {
+    let files: Vec<discord.rest.FileUpload> = [
+        discord.rest.FileUpload.new("hello.txt", std.bytes.of_str("hello")).with_description("greeting"),
+        discord.rest.FileUpload.new("bin.dat", [1u8, 2u8, 3u8]).with_type("application/octet-stream"),
+    ]
+    let body: Vec<u8> = discord.rest.build_multipart(r#"{"content":"hi"}"#, files, "BOUND")?
+    let text: str = std.text.from_utf8_slice(body.view_of())?
+    assert text.starts_with("--BOUND\r\nContent-Disposition: form-data; name=\"payload_json\"\r\nContent-Type: application/json\r\n\r\n{\"content\":\"hi\"}\r\n")
+    assert text.contains("name=\"files[0]\"; filename=\"hello.txt\"\r\nContent-Type: text/plain")
+    assert text.contains("name=\"files[1]\"; filename=\"bin.dat\"\r\nContent-Type: application/octet-stream\r\n\r\n")
+    assert text.ends_with("--BOUND--\r\n")
+}
+
+test "multipart rejects header-injecting filenames" {
+    let files: Vec<discord.rest.FileUpload> = [discord.rest.FileUpload.new("bad\r\nname.txt", [1u8])]
+    let rejected: bool = try {
+        let _ = discord.rest.build_multipart("{}", files, "BOUND")?
+        false
+    } catch {
+        discord.rest.DiscordError.InvalidInput { .. } => true,
+        _ => false,
+    }
+    assert rejected
+}
+
+test "invalid path is refused before transport" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), std.tasks.Tasks.Deterministic } {
+        let c: discord.rest.RestClient = discord.rest.RestClient.public()
+        let rejected: bool = try {
+            let _ = c.request_public(.Get, "no-slash")?
+            false
+        } catch {
+            discord.rest.DiscordError.InvalidInput { .. } => true,
+            _ => false,
+        }
+        assert rejected
+        assert http.ClientStubCtrl.request_count() == 0
+    }
+}

@@ -1,0 +1,297 @@
+/// Gateway dispatch payloads and presence/voice models.
+namespace discord.model
+
+@derive(std.Json, std.Eq, Copy)
+pub struct ActivityTimestamps {
+    pub start: Option<u64> = .None
+    pub end: Option<u64> = .None
+}
+
+@derive(std.Json, std.Eq)
+pub struct ActivityEmoji {
+    pub name: str = ""
+    pub id: Option<str> = .None
+    pub animated: bool = false
+}
+
+@derive(std.Json, std.Eq)
+pub struct ActivityParty {
+    pub id: Option<str> = .None
+    pub size: Option<Vec<u64>> = .None
+}
+
+@derive(std.Json, std.Eq)
+pub struct ActivityAssets {
+    pub large_image: Option<str> = .None
+    pub large_text: Option<str> = .None
+    pub small_image: Option<str> = .None
+    pub small_text: Option<str> = .None
+}
+
+@derive(std.Json, std.Eq)
+pub struct ActivitySecrets {
+    pub join: Option<str> = .None
+    pub spectate: Option<str> = .None
+    @std.Json(rename: "match")
+    pub match_secret: Option<str> = .None
+}
+
+@derive(std.Json, std.Eq)
+pub struct ActivityButton {
+    pub label: str = ""
+    pub url: str = ""
+}
+
+@derive(std.Json, std.Eq)
+pub struct Activity {
+    pub name: str = ""
+    @std.Json(rename: "type")
+    pub kind: u64 = 0
+    pub url: Option<str> = .None
+    pub created_at: Option<u64> = .None
+    pub timestamps: Option<ActivityTimestamps> = .None
+    pub application_id: Option<str> = .None
+    pub details: Option<str> = .None
+    pub state: Option<str> = .None
+    pub emoji: Option<ActivityEmoji> = .None
+    pub party: Option<ActivityParty> = .None
+    pub assets: Option<ActivityAssets> = .None
+    pub secrets: Option<ActivitySecrets> = .None
+    pub instance: Option<bool> = .None
+    pub flags: Option<u64> = .None
+    pub buttons: Vec<ActivityButton> = []
+    pub party_id: Option<str> = .None
+}
+
+@derive(std.Json, std.Eq)
+pub struct ClientStatus {
+    pub desktop: Option<str> = .None
+    pub mobile: Option<str> = .None
+    pub web: Option<str> = .None
+}
+
+@derive(std.Json, std.Eq)
+pub struct Presence {
+    pub user: Option<User> = .None
+    pub guild_id: Option<str> = .None
+    pub status: Option<str> = .None
+    pub activities: Vec<Activity> = []
+    pub client_status: Option<ClientStatus> = .None
+}
+
+@derive(std.Json, std.Eq)
+pub struct VoiceState {
+    pub guild_id: Option<str> = .None
+    pub channel_id: Option<str> = .None
+    pub user_id: str = ""
+    pub member: Option<GuildMember> = .None
+    pub session_id: str = ""
+    pub deaf: bool = false
+    pub mute: bool = false
+    pub self_deaf: bool = false
+    pub self_mute: bool = false
+    pub self_stream: Option<bool> = .None
+    pub self_video: bool = false
+    pub suppress: bool = false
+    pub request_to_speak_timestamp: Option<str> = .None
+}
+
+@derive(std.Json, std.Eq)
+pub struct VoiceRegion {
+    pub id: str
+    pub name: str = ""
+    pub optimal: bool = false
+    pub deprecated: bool = false
+    pub custom: bool = false
+}
+
+@derive(std.Json, std.Eq, Copy)
+pub struct SessionStartLimit {
+    pub total: u64 = 0
+    pub remaining: u64 = 0
+    pub reset_after: u64 = 0
+    pub max_concurrency: u64 = 0
+}
+
+@derive(std.Json, std.Eq)
+pub struct GatewayBot {
+    pub url: str = ""
+    pub shards: u64 = 1
+    pub session_start_limit: SessionStartLimit = SessionStartLimit {}
+}
+
+@derive(std.Json, std.Eq)
+pub struct GuildMembersChunk {
+    pub guild_id: str
+    pub members: Vec<GuildMember> = []
+    pub chunk_index: u64 = 0
+    pub chunk_count: u64 = 1
+    pub not_found: Vec<str> = []
+    pub presences: Vec<Presence> = []
+    pub nonce: Option<str> = .None
+}
+
+@derive(std.Json, std.Eq)
+pub struct MessageDeleteEvent {
+    pub id: str
+    pub channel_id: str
+    pub guild_id: Option<str> = .None
+}
+
+@derive(std.Json, std.Eq)
+pub struct MessageDeleteBulkEvent {
+    pub ids: Vec<str> = []
+    pub channel_id: str
+    pub guild_id: Option<str> = .None
+}
+
+@derive(std.Json, std.Eq)
+pub struct MessageReactionEvent {
+    pub user_id: str = ""
+    pub channel_id: str = ""
+    pub message_id: str
+    pub guild_id: Option<str> = .None
+    pub member: Option<GuildMember> = .None
+    pub emoji: Emoji = Emoji {}
+    pub message_author_id: Option<str> = .None
+    pub burst: bool = false
+    @std.Json(rename: "type")
+    pub kind: Option<u64> = .None
+}
+
+@derive(std.Json, std.Eq)
+pub struct TypingStartEvent {
+    pub channel_id: str
+    pub guild_id: Option<str> = .None
+    pub user_id: str
+    pub timestamp: u64 = 0
+    pub member: Option<GuildMember> = .None
+}
+
+@derive(std.Json, std.Eq)
+pub struct GuildRoleDeleteEvent {
+    pub guild_id: str
+    pub role_id: str
+}
+
+@derive(std.Json, std.Eq)
+pub struct ChannelPinsUpdateEvent {
+    pub guild_id: Option<str> = .None
+    pub channel_id: str
+    pub last_pin_timestamp: Option<str> = .None
+}
+
+@derive(std.Json, std.Eq)
+pub struct GuildEmojisUpdateEvent {
+    pub guild_id: str
+    pub emojis: Vec<Emoji> = []
+}
+
+@derive(std.Json, std.Eq)
+pub struct GuildStickersUpdateEvent {
+    pub guild_id: str
+    pub stickers: Vec<Sticker> = []
+}
+
+@derive(std.Json, std.Eq)
+pub struct GuildIntegrationsUpdateEvent {
+    pub guild_id: str
+}
+
+@derive(std.Json, std.Eq)
+pub struct WebhooksUpdateEvent {
+    pub guild_id: str
+    pub channel_id: str
+}
+
+@derive(std.Json, std.Eq)
+pub struct VoiceServerUpdateEvent {
+    pub token: str = ""
+    pub guild_id: str
+    pub endpoint: Option<str> = .None
+}
+
+@derive(std.Json, std.Eq)
+pub struct PresenceUpdateEvent {
+    pub user: User = User {}
+    pub guild_id: str = ""
+    pub status: str = "offline"
+    pub activities: Vec<Activity> = []
+    pub client_status: ClientStatus = ClientStatus {}
+}
+
+@derive(std.Json, std.Eq)
+pub struct ThreadListSyncEvent {
+    pub guild_id: str
+    pub channel_ids: Vec<str> = []
+    pub threads: Vec<Channel> = []
+    pub members: Vec<ThreadMember> = []
+}
+
+@derive(std.Json, std.Eq)
+pub struct ThreadMembersUpdateEvent {
+    pub id: str
+    pub guild_id: Option<str> = .None
+    pub member_count: u64 = 0
+    pub added_members: Vec<ThreadMember> = []
+    pub removed_member_ids: Vec<str> = []
+}
+
+@derive(std.Json, std.Eq)
+pub struct GuildBanEvent {
+    pub guild_id: str
+    pub user: User = User {}
+}
+
+@derive(std.Json, std.Eq)
+pub struct InviteDeleteEvent {
+    pub channel_id: str
+    pub guild_id: Option<str> = .None
+    pub code: str
+}
+
+@derive(std.Json, std.Eq)
+pub struct GuildRoleEvent {
+    pub guild_id: str
+    pub role: Role
+}
+
+@derive(std.Json, std.Eq)
+pub struct ChannelDeleteEvent {
+    pub channel: Channel
+    pub guild_id: Option<str> = .None
+}
+
+@derive(std.Json, std.Eq)
+pub struct EventUserAction {
+    pub guild_id: str = ""
+    pub user_id: str = ""
+    pub guild_scheduled_event_id: str = ""
+}
+
+@derive(std.Json, std.Eq)
+pub struct IntegrationDeleteEvent {
+    pub id: str
+    pub guild_id: str = ""
+    pub application_id: Option<str> = .None
+}
+
+@derive(std.Json, std.Eq)
+pub struct CommandPermissionsUpdateEvent {
+    pub id: str
+    pub application_id: str = ""
+    pub guild_id: str = ""
+    pub permissions: Vec<std.json.Value> = []
+}
+
+@derive(std.Json, std.Eq)
+pub struct GuildMemberRemoveEvent {
+    pub guild_id: str
+    pub user: User = User {}
+}
+
+@derive(std.Json, std.Eq)
+pub struct GuildMemberUpdateEvent {
+    pub guild_id: str
+    pub member: GuildMember
+}

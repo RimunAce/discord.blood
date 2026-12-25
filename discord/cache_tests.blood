@@ -1,0 +1,83 @@
+namespace discord.cache_tests
+
+priv fn value(text: str) -> std.json.Value fails { std.json.Bad } {
+    std.json.Value.parse(text)?
+}
+
+priv fn dispatch(name: str, text: str) -> discord.gateway.GatewayEvent fails { std.json.Bad } {
+    discord.gateway.parse_dispatch(name, value(text)?)
+}
+
+test "cache stores guild, channels, members and users from GUILD_CREATE" {
+    let cache: discord.cache.Cache = discord.cache.Cache.new(discord.cache.CacheConfig { max_messages: 3u64 })
+    cache.apply(dispatch("GUILD_CREATE", r#"{"id":"10","name":"Hall","roles":[{"id":"10","name":"@everyone","permissions":"0"}],"channels":[{"id":"20","type":0,"guild_id":"10","name":"general"}],"members":[{"user":{"id":"1","username":"alice"},"roles":["10"],"deaf":false,"mute":false}],"presences":[{"user":{"id":"2","username":"bob"},"status":"online","activities":[],"client_status":{}}]}"#)?)
+    assert cache.user_count() == 2
+    assert cache.guild_count() == 1 && cache.channel_count() == 1 && cache.member_count() == 1
+    assert cache.guild("10") is .Some(g) && g.name == "Hall"
+    assert cache.channel("20") is .Some(ch) && ch.name == .Some("general")
+    assert cache.member("10", "1") is .Some(m) && m.user is .Some(u) && u.username == "alice"
+    assert cache.user("2") is .Some(u) && u.username == "bob"
+    assert cache.member("10", "999") is .None
+    let channels: Vec<discord.model.Channel> = cache.channels_of_guild("10")
+    assert channels.len() == 1 && channels[0].id == "20"
+    let members: Vec<discord.model.GuildMember> = cache.members_of_guild("10", "ali")
+    assert members.len() == 1 && members[0].user is .Some(u) && u.username == "alice"
+    assert cache.members_of_guild("10", "zzz").len() == 0
+}
+
+test "cache handles channel lifecycle and member/role mutations" {
+    let cache: discord.cache.Cache = discord.cache.Cache.new()
+    cache.apply(dispatch("GUILD_CREATE", r#"{"id":"10","name":"Hall","roles":[{"id":"10","name":"@everyone","permissions":"0"}],"channels":[{"id":"20","type":0,"guild_id":"10","name":"general"}],"members":[],"presences":[]}"#)?)
+    cache.apply(dispatch("CHANNEL_CREATE", r#"{"id":"21","type":0,"guild_id":"10","name":"offtopic"}"#)?)
+    assert cache.channel_count() == 2
+    cache.apply(dispatch("GUILD_MEMBER_ADD", r#"{"guild_id":"10","user":{"id":"2","username":"bob"},"roles":[],"deaf":false,"mute":false}"#)?)
+    assert cache.member("10", "2") is .Some(m) && m.guild_id == .Some("10")
+    cache.apply(dispatch("GUILD_MEMBER_UPDATE", r#"{"guild_id":"10","user":{"id":"2","username":"bobby"},"roles":["30"],"deaf":false,"mute":false}"#)?)
+    assert cache.member("10", "2") is .Some(m) && m.user is .Some(u) && u.username == "bobby" && m.roles == ["30"]
+    cache.apply(dispatch("GUILD_ROLE_CREATE", r#"{"guild_id":"10","role":{"id":"30","name":"New Role","permissions":"0"}}"#)?)
+    assert cache.guild("10") is .Some(g) && g.roles.len() == 2
+    cache.apply(dispatch("GUILD_ROLE_UPDATE", r#"{"guild_id":"10","role":{"id":"30","name":"Renamed","permissions":"0"}}"#)?)
+    assert cache.guild("10") is .Some(g) && g.roles[1].name == "Renamed"
+    cache.apply(dispatch("GUILD_ROLE_DELETE", r#"{"guild_id":"10","role_id":"30"}"#)?)
+    assert cache.guild("10") is .Some(g) && g.roles.len() == 1
+    cache.apply(dispatch("USER_UPDATE", r#"{"id":"2","username":"renamed"}"#)?)
+    assert cache.user("2") is .Some(u) && u.username == "renamed"
+    cache.apply(dispatch("GUILD_MEMBER_REMOVE", r#"{"guild_id":"10","user":{"id":"2","username":"renamed"}}"#)?)
+    assert cache.member("10", "2") is .None
+    assert cache.user("2") is .Some(_)
+    cache.apply(dispatch("CHANNEL_DELETE", r#"{"id":"20","type":0,"guild_id":"10","name":"general"}"#)?)
+    assert cache.channel_count() == 1 && cache.channel("20") is .None
+    cache.apply(dispatch("GUILD_DELETE", r#"{"id":"10"}"#)?)
+    assert cache.guild_count() == 0 && cache.channel_count() == 0 && cache.member_count() == 0
+}
+
+test "cache bounds messages, evicts oldest and drops by channel" {
+    let cache: discord.cache.Cache = discord.cache.Cache.new(discord.cache.CacheConfig { max_messages: 2u64 })
+    cache.apply(dispatch("MESSAGE_CREATE", r#"{"id":"m1","channel_id":"c1","content":"one","author":{"id":"u1","username":"a"}}"#)?)
+    cache.apply(dispatch("MESSAGE_CREATE", r#"{"id":"m2","channel_id":"c1","content":"two","author":{"id":"u1","username":"a"}}"#)?)
+    assert cache.message_count() == 2
+    cache.apply(dispatch("MESSAGE_CREATE", r#"{"id":"m3","channel_id":"c2","content":"three","author":{"id":"u2","username":"b"}}"#)?)
+    assert cache.message_count() == 2
+    assert cache.message("m1") is .None
+    assert cache.message("m2") is .Some(m) && m.content == "two"
+    assert cache.message("m3") is .Some(m) && m.content == "three"
+    cache.apply(dispatch("MESSAGE_UPDATE", r#"{"id":"m2","channel_id":"c1","content":"two edited","author":{"id":"u1","username":"a"}}"#)?)
+    assert cache.message("m2") is .Some(m) && m.content == "two edited"
+    cache.apply(dispatch("MESSAGE_DELETE", r#"{"id":"m2","channel_id":"c1"}"#)?)
+    assert cache.message_count() == 1 && cache.message("m2") is .None
+    cache.apply(dispatch("CHANNEL_DELETE", r#"{"id":"c2","type":0}"#)?)
+    assert cache.message_count() == 0 && cache.message("m3") is .None
+}
+
+test "cache ignores disabled message caching and unrelated events" {
+    let cache: discord.cache.Cache = discord.cache.Cache.new(discord.cache.CacheConfig { max_messages: 0u64, max_users: 1u64 })
+    cache.apply(dispatch("MESSAGE_CREATE", r#"{"id":"m1","channel_id":"c1","content":"one","author":{"id":"u1","username":"a"}}"#)?)
+    assert cache.message_count() == 0 && cache.user_count() == 0
+    cache.apply(dispatch("USER_UPDATE", r#"{"id":"u1","username":"a"}"#)?)
+    cache.apply(dispatch("USER_UPDATE", r#"{"id":"u2","username":"b"}"#)?)
+    assert cache.user_count() == 1 && cache.user("u1") is .Some(_) && cache.user("u2") is .None
+    cache.apply(dispatch("TYPING_START", r#"{"channel_id":"c1","user_id":"u1","timestamp":1}"#)?)
+    cache.apply(dispatch("FUTURE_EVENT", r#"{"x":1}"#)?)
+    cache.apply(dispatch("INTERACTION_CREATE", r#"{"id":"i","application_id":"a","type":2,"token":"t"}"#)?)
+    assert cache.message_count() == 0 && cache.user_count() == 1
+}

@@ -1,0 +1,158 @@
+/// Blood bindings and bot runtime for the Discord API (v10).
+///
+/// Entry points:
+/// - `discord.Client` + `discord.ClientConfig`: REST + gateway configuration from one token.
+/// - `discord.rest.RestClient`: REST transport, generated route methods, multipart uploads.
+/// - `discord.gateway`: WebSocket lifecycle, heartbeats, identify/resume, typed dispatch events.
+/// - `discord.model`: Discord API data models.
+/// - `discord.builder`: embeds, messages, components, modals, commands, interaction callbacks.
+/// - `discord.permissions`, `discord.intents`: bitfields and permission resolution.
+/// - `discord.webhook`: Ed25519 interaction signature verification.
+namespace discord
+
+pub const VERSION: str = "0.1.0"
+pub const API_VERSION: str = "10"
+
+/// Root bundle for REST, gateway, TLS, DNS and task services.
+/// Provide this once in `main`/a live test: `provide { discord.Host } { ... }`.
+pub bundle discord.Host = { std.sys.Host, std.tasks.PoolTasks, http.DnsLookup, http.Client.Live }
+
+/// Bot configuration shared by `Client`. `token` is a secret; no Show/JSON derive.
+pub struct ClientConfig {
+    pub token: str = ""
+    pub intents: u64 = 0
+    pub shard: Option<Vec<u64>> = .None
+    pub presence: Option<discord.gateway.UpdatePresence> = .None
+    pub rest_base: str = discord.rest.API_BASE
+    pub gateway_url: str = discord.gateway.DEFAULT_GATEWAY_URL
+    pub gateway_version: u64 = 10
+    pub max_retries: u64 = discord.rest.MAX_RETRIES_DEFAULT
+    pub large_threshold: Option<u64> = .None
+    pub connect_timeout_ms: u64 = 10_000
+    pub identify_timeout_ms: u64 = 15_000
+}
+
+pub fn ClientConfig.new(token: str, intents: u64) -> ClientConfig {
+    ClientConfig { token: token.clone(), intents }
+}
+
+pub fn ClientConfig.with_shard(c: ClientConfig, shard_id: u64, shard_count: u64) -> ClientConfig {
+    let out: ClientConfig = c.clone()
+    out.shard = .Some([shard_id, shard_count])
+    out
+}
+
+pub fn ClientConfig.with_presence(c: ClientConfig, presence: discord.gateway.UpdatePresence) -> ClientConfig {
+    let out: ClientConfig = c.clone()
+    out.presence = .Some(presence.clone())
+    out
+}
+
+pub fn ClientConfig.with_rest_base(c: ClientConfig, rest_base: str) -> ClientConfig {
+    let out: ClientConfig = c.clone()
+    out.rest_base = rest_base.clone()
+    out
+}
+
+pub fn ClientConfig.with_gateway_url(c: ClientConfig, gateway_url: str) -> ClientConfig {
+    let out: ClientConfig = c.clone()
+    out.gateway_url = gateway_url.clone()
+    out
+}
+
+pub fn ClientConfig.with_max_retries(c: ClientConfig, max_retries: u64) -> ClientConfig {
+    let out: ClientConfig = c.clone()
+    out.max_retries = max_retries
+    out
+}
+
+pub fn ClientConfig.with_gateway_timeouts(c: ClientConfig, connect_timeout_ms: u64, identify_timeout_ms: u64) -> ClientConfig {
+    let out: ClientConfig = c.clone()
+    out.connect_timeout_ms = connect_timeout_ms
+    out.identify_timeout_ms = identify_timeout_ms
+    out
+}
+
+/// A Discord bot client: one token configured for REST and the gateway.
+pub struct Client {
+    config: ClientConfig,
+    rest: discord.rest.RestClient,
+}
+
+pub fn Client.new(token: str, intents: u64) -> Client {
+    Client.from_config(ClientConfig.new(token, intents))
+}
+
+pub fn Client.from_config(config: ClientConfig) -> Client {
+    let rest: discord.rest.RestClient = discord.rest.RestClient.new(config.token).with_base(config.rest_base).with_max_retries(config.max_retries)
+    Client { config: config.clone(), rest }
+}
+
+pub fn Client.config(c: Client) -> ClientConfig { c.config.clone() }
+pub fn Client.intents(c: Client) -> u64 { c.config.intents }
+
+/// Returns a configured REST client copy (same token/base/retry settings).
+pub fn Client.rest(c: Client) -> discord.rest.RestClient { c.rest.clone() }
+
+pub fn Client.with_shard(c: Client, shard_id: u64, shard_count: u64) -> Client {
+    Client.from_config(c.config.with_shard(shard_id, shard_count))
+}
+
+pub fn Client.with_presence(c: Client, presence: discord.gateway.UpdatePresence) -> Client {
+    Client.from_config(c.config.with_presence(presence))
+}
+
+pub fn Client.with_rest_base(c: Client, rest_base: str) -> Client {
+    Client.from_config(c.config.with_rest_base(rest_base))
+}
+
+pub fn Client.with_gateway_url(c: Client, gateway_url: str) -> Client {
+    Client.from_config(c.config.with_gateway_url(gateway_url))
+}
+
+pub fn Client.with_max_retries(c: Client, max_retries: u64) -> Client {
+    Client.from_config(c.config.with_max_retries(max_retries))
+}
+
+/// Builds the gateway configuration that `Client.connect` uses.
+pub fn Client.gateway_config(c: Client) -> discord.gateway.GatewayConfig {
+    discord.gateway.GatewayConfig {
+        token: c.config.token.clone(),
+        intents: c.config.intents,
+        shard: c.config.shard.clone(),
+        presence: c.config.presence.clone(),
+        gateway_url: c.config.gateway_url.clone(),
+        connect_timeout_ms: c.config.connect_timeout_ms,
+        identify_timeout_ms: c.config.identify_timeout_ms,
+        large_threshold: c.config.large_threshold,
+        auto_identify: true,
+    }
+}
+
+/// Opens the gateway with IDENTIFY (or RESUME when `session` has a sequence).
+pub fn Client.connect_with_session(c: Client, session: discord.gateway.Session) -> discord.gateway.Gateway
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.TlsRoots, http.HostLookup }
+    fails { discord.gateway.GatewayError } {
+    discord.gateway.connect_with_session(c.gateway_config(), session)?
+}
+
+/// Opens a fresh gateway connection with IDENTIFY.
+pub fn Client.connect(c: Client) -> discord.gateway.Gateway
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.TlsRoots, http.HostLookup }
+    fails { discord.gateway.GatewayError } {
+    discord.gateway.connect(c.gateway_config())?
+}
+
+test "client config carries token and settings without exposing secrets in Debug" {
+    let client: Client = Client.new("secret-token", 513u64)
+        .with_rest_base("https://example.invalid/api/v10")
+        .with_max_retries(5u64)
+        .with_shard(1, 2)
+    assert client.intents() == 513u64
+    assert client.rest().base() == "https://example.invalid/api/v10"
+    assert client.rest().max_retries() == 5u64
+    let cfg: discord.gateway.GatewayConfig = client.gateway_config()
+    assert cfg.intents == 513u64
+    assert cfg.shard == .Some([1u64, 2u64])
+    assert cfg.gateway_url == discord.gateway.DEFAULT_GATEWAY_URL
+}

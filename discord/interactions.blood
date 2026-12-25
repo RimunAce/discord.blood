@@ -1,0 +1,116 @@
+/// Interaction-response, original-response, and followup REST helpers on
+/// `discord.rest.RestClient`.
+///
+/// Discord lets interaction endpoints authenticate purely with the interaction token in the URL,
+/// so these methods send no `Authorization` header (`request_public` /
+/// `request_multipart_public`) even when the client was created with `RestClient.new(token)`.
+/// Pair them with the callback payload builders in `discord.builder`: `pong`,
+/// `message_callback`, `defer_callback`, `defer_update_callback`, `update_message_callback`,
+/// `autocomplete_callback`, and `modal_callback`.
+namespace discord.rest
+
+/// `POST /interactions/{interaction_id}/{interaction_token}/callback` with `payload_json` as the
+/// JSON body. Appends `?with_response=true` when `with_response` is true (Discord then returns
+/// the interaction callback response object; otherwise the response is an empty 204).
+pub fn RestClient.interaction_callback(
+    c: RestClient,
+    interaction_id: str,
+    interaction_token: str,
+    payload_json: str,
+    with_response: bool = false,
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let query: str = if with_response { discord.rest.query_suffix([("with_response", "true")]) } else { "" }
+    let path: str = "/interactions/${interaction_id}/${interaction_token}/callback${query}"
+    c.request_public(.Post, path, .Some(payload_json.clone()))?
+}
+
+/// `GET /webhooks/{application_id}/{interaction_token}/messages/@original`: fetches the initial
+/// interaction response. Decode with `.json<discord.model.Message>()`.
+pub fn RestClient.original_interaction_response(
+    c: RestClient,
+    application_id: str,
+    interaction_token: str,
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let path: str = "/webhooks/${application_id}/${interaction_token}/messages/@original"
+    c.request_public(.Get, path)?
+}
+
+/// `PATCH /webhooks/{application_id}/{interaction_token}/messages/@original` with
+/// `payload_json` as the JSON body (for example `MessageBuilder.build()`). JSON only: Discord
+/// accepts multipart here, but queued `FileUpload`s are not sent by this helper.
+pub fn RestClient.edit_original_interaction_response(
+    c: RestClient,
+    application_id: str,
+    interaction_token: str,
+    payload_json: str,
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let path: str = "/webhooks/${application_id}/${interaction_token}/messages/@original"
+    c.request_public(.Patch, path, .Some(payload_json.clone()))?
+}
+
+/// `DELETE /webhooks/{application_id}/{interaction_token}/messages/@original`.
+pub fn RestClient.delete_original_interaction_response(
+    c: RestClient,
+    application_id: str,
+    interaction_token: str,
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let path: str = "/webhooks/${application_id}/${interaction_token}/messages/@original"
+    c.request_public(.Delete, path)?
+}
+
+/// `POST /webhooks/{application_id}/{interaction_token}?wait=true`: creates a followup message for
+/// the interaction and returns the raw response. Decode with `.json<discord.model.Message>()` or
+/// call `MessageBuilder.send_followup` directly. Sends multipart (`payload_json` + `files[n]`)
+/// when `msg` has queued uploads, JSON otherwise; `wait=true` makes Discord return the message.
+pub fn RestClient.followup_message(
+    c: RestClient,
+    application_id: str,
+    interaction_token: str,
+    msg: discord.builder.MessageBuilder,
+) -> RestResponse needs { http.Client, std.tasks.Tasks, std.sys.Random } fails { DiscordError } {
+    let query: str = discord.rest.query_suffix([("wait", "true")])
+    let path: str = "/webhooks/${application_id}/${interaction_token}${query}"
+    let payload: str = msg.build()
+    let uploads: Vec<FileUpload> = msg.uploads()
+    if uploads.len() > 0 {
+        c.request_multipart_public(.Post, path, payload, uploads)?
+    } else {
+        c.request_public(.Post, path, .Some(payload))?
+    }
+}
+
+/// `PATCH /webhooks/{application_id}/{interaction_token}/messages/{message_id}`: edits a followup
+/// (or initial) interaction message with `msg.build()` as `payload_json`, using multipart when
+/// `msg` has queued uploads.
+///
+/// Discord requires the `attachments` array on edits to list every attachment that should remain
+/// on the message; `msg.build()` only lists the builder's own uploads as ids `0..n-1`, so editing
+/// a message that already has attachments needs a custom payload with the retained attachment ids.
+pub fn RestClient.edit_interaction_response(
+    c: RestClient,
+    application_id: str,
+    interaction_token: str,
+    message_id: str,
+    msg: discord.builder.MessageBuilder,
+) -> RestResponse needs { http.Client, std.tasks.Tasks, std.sys.Random } fails { DiscordError } {
+    let path: str = "/webhooks/${application_id}/${interaction_token}/messages/${message_id}"
+    let payload: str = msg.build()
+    let uploads: Vec<FileUpload> = msg.uploads()
+    if uploads.len() > 0 {
+        c.request_multipart_public(.Patch, path, payload, uploads)?
+    } else {
+        c.request_public(.Patch, path, .Some(payload))?
+    }
+}
+
+/// `DELETE /webhooks/{application_id}/{interaction_token}/messages/{message_id}`: deletes a
+/// followup (or initial) interaction message.
+pub fn RestClient.delete_interaction_response(
+    c: RestClient,
+    application_id: str,
+    interaction_token: str,
+    message_id: str,
+) -> RestResponse needs { http.Client, std.tasks.Tasks } fails { DiscordError } {
+    let path: str = "/webhooks/${application_id}/${interaction_token}/messages/${message_id}"
+    c.request_public(.Delete, path)?
+}

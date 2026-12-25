@@ -1,0 +1,352 @@
+/// Discord snowflake helpers.
+///
+/// Layout: bits 63..22 = milliseconds since the Discord epoch (2015-01-01T00:00:00Z),
+/// bits 21..17 = internal worker id, bits 16..12 = internal process id, bits 11..0 = increment.
+/// See https://discord.com/developers/docs/reference#snowflakes.
+///
+/// Naming is explicit about epochs: `discord_timestamp_ms` returns the raw 42-bit field
+/// (milliseconds since 2015-01-01), while `unix_timestamp_ms` / `unix_timestamp_secs` add the
+/// epoch offset and return Unix time. There is deliberately no ambiguous `timestamp_ms`.
+///
+/// All decoders accept only non-empty decimal strings of at most 20 ASCII digits and return
+/// `.None` for anything else (signs, whitespace, hex, overflow, non-digits).
+namespace discord.snowflake
+
+/// Milliseconds between the Unix epoch and the Discord epoch (2015-01-01T00:00:00Z).
+pub const DISCORD_EPOCH_MS: u64 = 1_420_070_400_000u64
+
+/// Largest 42-bit timestamp delta representable in a snowflake (2^42 - 1 ms).
+pub const MAX_DISCORD_TIMESTAMP_MS: u64 = 0x3FFFFFFFFFFu64
+
+priv fn parse_decimal(id: str) -> Option<u64> {
+    if id.len() == 0u64 || id.len() > 20u64 { return .None }
+    for i in 0..id.len() {
+        let c: u8 = id.byte(i)
+        if c < '0' || c > '9' { return .None }
+    }
+    try { .Some(std.num.parse_u64(id)?) } catch { std.Malformed { .. } | std.Overflow {} => .None }
+}
+
+/// Milliseconds since the Discord epoch (2015-01-01T00:00:00Z): `id >> 22`.
+/// For Unix milliseconds use `unix_timestamp_ms`.
+pub fn discord_timestamp_ms(id: str) -> Option<u64> {
+    match parse_decimal(id) {
+        .Some(v) => .Some(v >> 22u64),
+        .None => .None,
+    }
+}
+
+/// Milliseconds since the Unix epoch: `(id >> 22) + 1420070400000`.
+pub fn unix_timestamp_ms(id: str) -> Option<u64> {
+    match discord_timestamp_ms(id) {
+        .Some(ms) => .Some(ms + DISCORD_EPOCH_MS),
+        .None => .None,
+    }
+}
+
+/// Whole seconds since the Unix epoch (floored): `unix_timestamp_ms(id) / 1000`.
+pub fn unix_timestamp_secs(id: str) -> Option<u64> {
+    match unix_timestamp_ms(id) {
+        .Some(ms) => .Some(ms / 1000u64),
+        .None => .None,
+    }
+}
+
+/// Internal worker id: `(id >> 17) & 0x1F` (5 bits, 0..=31).
+pub fn worker_id(id: str) -> Option<u64> {
+    match parse_decimal(id) {
+        .Some(v) => .Some((v >> 17u64) & 0x1Fu64),
+        .None => .None,
+    }
+}
+
+/// Internal process id: `(id >> 12) & 0x1F` (5 bits, 0..=31).
+pub fn process_id(id: str) -> Option<u64> {
+    match parse_decimal(id) {
+        .Some(v) => .Some((v >> 12u64) & 0x1Fu64),
+        .None => .None,
+    }
+}
+
+/// Per-process increment: `id & 0xFFF` (12 bits, 0..=4095).
+pub fn increment(id: str) -> Option<u64> {
+    match parse_decimal(id) {
+        .Some(v) => .Some(v & 0xFFFu64),
+        .None => .None,
+    }
+}
+
+/// True when `id` is a decimal u64 with a non-zero value. Zero is rejected because Discord
+/// never issues snowflake 0; leading zeros are tolerated because the value is what matters.
+pub fn is_valid(id: str) -> bool {
+    match parse_decimal(id) {
+        .Some(v) => v > 0u64,
+        .None => false,
+    }
+}
+
+/// Builds the smallest snowflake for a Unix millisecond timestamp (all worker/process/
+/// increment bits zero): `(unix_ms - DISCORD_EPOCH_MS) << 22`.
+/// Returns `.None` for timestamps before the Discord epoch or beyond 42 bits of delta.
+/// Useful for `before`/`after` pagination cursors.
+pub fn from_unix_ms(unix_ms: u64) -> Option<u64> {
+    if unix_ms < DISCORD_EPOCH_MS { return .None }
+    let delta: u64 = unix_ms - DISCORD_EPOCH_MS
+    if delta > MAX_DISCORD_TIMESTAMP_MS { return .None }
+    .Some(delta << 22u64)
+}
+
+/// Message formatting helpers: mentions, styled timestamps and markdown escaping.
+///
+/// Grammar verified against https://discord.com/developers/docs/reference#message-formatting
+/// on 2026-12-24. These helpers are pure string builders and do not contact Discord.
+namespace discord.format
+
+/// User mention `<@id>`.
+pub fn user_mention(id: str) -> str {
+    "<@${id}>"
+}
+
+/// Role mention `<@&id>`.
+pub fn role_mention(id: str) -> str {
+    "<@&${id}>"
+}
+
+/// Channel mention `<#id>`.
+pub fn channel_mention(id: str) -> str {
+    "<#${id}>"
+}
+
+/// Slash-command mention `</name:id>`. `name` may include subcommand (group) segments,
+/// e.g. `"foo bar"` renders `</foo bar:123>`.
+pub fn command_mention(name: str, id: str) -> str {
+    "</${name}:${id}>"
+}
+
+/// True when `style` is one of Discord's single-letter timestamp styles:
+/// `t`, `T`, `d`, `D`, `f`, `F`, `s`, `S`, `R`.
+pub fn is_timestamp_style(style: str) -> bool {
+    if style.len() != 1u64 { return false }
+    let c: u8 = style.byte(0u64)
+    c == 't' || c == 'T' || c == 'd' || c == 'D' || c == 'f' || c == 'F' || c == 's' || c == 'S' || c == 'R'
+}
+
+/// Styled Unix timestamp `<t:unix_secs:style>`. `unix_secs` is seconds since the Unix epoch.
+/// `style` must be a single letter in `t T d D f F s S R`; anything else falls back to `"f"`
+/// (long date, short time).
+pub fn timestamp_markdown(unix_secs: u64, style: str = "f") -> str {
+    let st: str = "f"
+    if is_timestamp_style(style) { st = style.clone() }
+    let out: str = "<t:"
+    std.text.push_u64(mut out, unix_secs)
+    out.push(":")
+    out.push(st)
+    out.push(">")
+    out
+}
+
+/// Backslash-escapes Discord markdown punctuation so user text renders literally.
+///
+/// Always escaped: `\` `*` `_` `~` `` ` `` `|` `>` `<` `[` `]` (inline formatting, block
+/// quotes, mention/timestamp brackets, masked links). Additionally at the start of a line
+/// `#` (headers) and `-`/`+` followed by a space (bullets) are escaped. Digits followed by
+/// `.` (ordered lists) are not escaped.
+pub fn escape_markdown(text: str) -> str {
+    let out: std.bytes.Bytes = std.bytes.Bytes.new()
+    let n: u64 = text.len()
+    let line_start: bool = true
+    for i in 0..n {
+        let c: u8 = text.byte(i)
+        let inline_special: bool = c == '\\' || c == '*' || c == '_' || c == '~' || c == '`'
+            || c == '|' || c == '>' || c == '<' || c == '[' || c == ']'
+        let block_special: bool = line_start && (c == '#'
+            || ((c == '-' || c == '+') && i + 1u64 < n && text.byte(i + 1u64) == ' '))
+        if inline_special || block_special { out.push_byte('\\') }
+        out.push_byte(c)
+        line_start = c == '\n'
+    }
+    format_buf_str(out, text)
+}
+
+/// Validates our own byte edits (input was valid UTF-8 and we only touched ASCII) without
+/// trapping or corrupting non-ASCII text.
+priv fn format_buf_str(b: std.bytes.Bytes, fallback: str) -> str {
+    let res: Result<str, std.Malformed> = try {
+        Result<str, std.Malformed>.Ok(b.to_str()?)
+    } catch {
+        std.Malformed { at } => Result<str, std.Malformed>.Err(std.Malformed { at }),
+    }
+    match res {
+        .Ok(s) => s,
+        .Err(_) => fallback.clone(),
+    }
+}
+
+/// Neutralizes text for use inside a fenced code block. Lossy: every backtick (`` ` ``) is
+/// replaced with an apostrophe (`'`) so the content cannot terminate the fence.
+pub fn escape_code_block(text: str) -> str {
+    let out: std.bytes.Bytes = std.bytes.Bytes.new()
+    for i in 0..text.len() {
+        let c: u8 = text.byte(i)
+        if c == '`' { out.push_byte('\'') } else { out.push_byte(c) }
+    }
+    format_buf_str(out, text)
+}
+
+/// Wraps `text` as a Discord block quote: every line is prefixed with `"> "`. An empty string
+/// yields `"> "`. Line breaks are preserved as-is.
+pub fn quote_block(text: str) -> str {
+    let out: std.bytes.Bytes = std.bytes.Bytes.new()
+    out.push_str("> ")
+    for i in 0..text.len() {
+        let c: u8 = text.byte(i)
+        out.push_byte(c)
+        if c == '\n' { out.push_str("> ") }
+    }
+    format_buf_str(out, text)
+}
+
+/// Pure CDN URL builders (`https://cdn.discordapp.com`).
+///
+/// Endpoints and format rules verified against https://discord.com/developers/docs/reference
+/// (Image Formatting) on 2026-12-24.
+///
+/// Conventions:
+/// * Every builder takes a non-empty hash; callers must check `Option<str>` fields (avatar,
+///   banner, icon, ...) before calling. Empty hashes are not rejected and produce an
+///   unusable URL.
+/// * Hashes beginning with `a_` request the `.gif` variant on endpoints that support GIF
+///   (user/member avatar, user/member banner, guild icon, guild banner). Splashes, role
+///   icons and scheduled-event covers are static and always use `.png`.
+/// * `size` is normalized by `normalize_size`: powers of two from 16 through 4096 are kept,
+///   anything else becomes 1024.
+namespace discord.cdn
+
+pub const CDN_BASE: str = "https://cdn.discordapp.com"
+/// Sticker GIFs are served from the media host, not the CDN host.
+pub const MEDIA_BASE: str = "https://media.discordapp.net"
+
+/// Returns `size` when it is a power of two between 16 and 4096 inclusive; otherwise 1024.
+pub fn normalize_size(size: u64) -> u64 {
+    if size >= 16u64 && size <= 4096u64 && (size & (size - 1u64)) == 0u64 { size } else { 1024u64 }
+}
+
+/// `.gif` for animated hashes (`a_...`), `.png` otherwise.
+priv fn image_ext(hash: str) -> str {
+    if hash.starts_with("a_") { "gif" } else { "png" }
+}
+
+priv fn parse_decimal(s: str) -> Option<u64> {
+    if s.len() == 0u64 || s.len() > 20u64 { return .None }
+    for i in 0..s.len() {
+        let c: u8 = s.byte(i)
+        if c < '0' || c > '9' { return .None }
+    }
+    try { .Some(std.num.parse_u64(s)?) } catch { std.Malformed { .. } | std.Overflow {} => .None }
+}
+
+/// User avatar: `/avatars/{user_id}/{avatar_hash}.{png|gif}?size={size}`.
+pub fn avatar_url(user_id: str, avatar_hash: str, size: u64 = 1024) -> str {
+    "${CDN_BASE}/avatars/${user_id}/${avatar_hash}.${image_ext(avatar_hash)}?size=${normalize_size(size)}"
+}
+
+/// Default user avatar for a legacy discriminator: `/embed/avatars/{index}.png?size={size}`
+/// where `index = discriminator % 5`; `"0"`, unparseable or empty discriminators use index 0.
+///
+/// Discord ignores the size parameter on this endpoint (the image size is fixed), but it is
+/// included for symmetry. For the new username system (discriminator `"0"`) prefer
+/// `default_avatar_url_for_user`, which applies `(user_id >> 22) % 6`.
+pub fn default_avatar_url(discriminator: str, size: u64 = 1024) -> str {
+    let index: u64 = 0u64
+    match parse_decimal(discriminator) {
+        .Some(d) => { index = d % 5u64 },
+        .None => (),
+    }
+    "${CDN_BASE}/embed/avatars/${index}.png?size=${normalize_size(size)}"
+}
+
+priv fn new_username_avatar_index(user_id: str) -> u64 {
+    let raw: u64 = discord.snowflake.discord_timestamp_ms(user_id) ?? 0u64
+    raw % 6u64
+}
+
+/// Default user avatar choosing the index by account system:
+/// * legacy discriminator (`0001`..`9999`): `discriminator % 5`
+/// * new username system (`"0"` or unparseable discriminator): `(user_id >> 22) % 6`
+///
+/// Unparseable `user_id` yields index 0 for new-system accounts.
+pub fn default_avatar_url_for_user(user_id: str, discriminator: str, size: u64 = 1024) -> str {
+    let index: u64 = 0u64
+    match parse_decimal(discriminator) {
+        .Some(d) => {
+            if d != 0u64 && d <= 9999u64 { index = d % 5u64 }
+            else { index = new_username_avatar_index(user_id) }
+        },
+        .None => { index = new_username_avatar_index(user_id) },
+    }
+    "${CDN_BASE}/embed/avatars/${index}.png?size=${normalize_size(size)}"
+}
+
+/// User banner: `/banners/{user_id}/{banner_hash}.{png|gif}?size={size}`.
+pub fn user_banner_url(user_id: str, banner_hash: str, size: u64 = 1024) -> str {
+    "${CDN_BASE}/banners/${user_id}/${banner_hash}.${image_ext(banner_hash)}?size=${normalize_size(size)}"
+}
+
+/// Guild icon: `/icons/{guild_id}/{icon_hash}.{png|gif}?size={size}`.
+pub fn guild_icon_url(guild_id: str, icon_hash: str, size: u64 = 1024) -> str {
+    "${CDN_BASE}/icons/${guild_id}/${icon_hash}.${image_ext(icon_hash)}?size=${normalize_size(size)}"
+}
+
+/// Guild splash: `/splashes/{guild_id}/{splash_hash}.png?size={size}` (static only).
+pub fn guild_splash_url(guild_id: str, splash_hash: str, size: u64 = 1024) -> str {
+    "${CDN_BASE}/splashes/${guild_id}/${splash_hash}.png?size=${normalize_size(size)}"
+}
+
+/// Guild discovery splash: `/discovery-splashes/{guild_id}/{splash_hash}.png?size={size}`.
+pub fn guild_discovery_splash_url(guild_id: str, splash_hash: str, size: u64 = 1024) -> str {
+    "${CDN_BASE}/discovery-splashes/${guild_id}/${splash_hash}.png?size=${normalize_size(size)}"
+}
+
+/// Guild banner: `/banners/{guild_id}/{banner_hash}.{png|gif}?size={size}`.
+pub fn guild_banner_url(guild_id: str, banner_hash: str, size: u64 = 1024) -> str {
+    "${CDN_BASE}/banners/${guild_id}/${banner_hash}.${image_ext(banner_hash)}?size=${normalize_size(size)}"
+}
+
+/// Role icon: `/role-icons/{role_id}/{icon_hash}.png?size={size}` (static only).
+pub fn role_icon_url(role_id: str, icon_hash: str, size: u64 = 1024) -> str {
+    "${CDN_BASE}/role-icons/${role_id}/${icon_hash}.png?size=${normalize_size(size)}"
+}
+
+/// Custom emoji: `/emojis/{emoji_id}.{gif|png}?size={size}`. Pass `animated = true` for
+/// emojis whose name starts with `a_`; animated emojis use the `.gif` extension.
+pub fn emoji_url(emoji_id: str, animated: bool = false, size: u64 = 128) -> str {
+    let ext: str = "png"
+    if animated { ext = "gif" }
+    "${CDN_BASE}/emojis/${emoji_id}.${ext}?size=${normalize_size(size)}"
+}
+
+/// Sticker URL by `format_type`:
+/// * 1 (PNG) and 2 (APNG): `{CDN_BASE}/stickers/{id}.png`
+/// * 3 (Lottie): `{CDN_BASE}/stickers/{id}.json`
+/// * 4 (GIF): `{MEDIA_BASE}/stickers/{id}.gif` (Discord serves sticker GIFs from media)
+/// * anything else falls back to the PNG URL. No size query: Discord ignores it for stickers.
+pub fn sticker_url(sticker_id: str, format_type: u64 = 1) -> str {
+    if format_type == 3u64 { "${CDN_BASE}/stickers/${sticker_id}.json" }
+    else if format_type == 4u64 { "${MEDIA_BASE}/stickers/${sticker_id}.gif" }
+    else { "${CDN_BASE}/stickers/${sticker_id}.png" }
+}
+
+/// Guild scheduled event cover: `/guild-events/{event_id}/{image_hash}.png?size={size}`.
+pub fn guild_scheduled_event_cover_url(event_id: str, image_hash: str, size: u64 = 1024) -> str {
+    "${CDN_BASE}/guild-events/${event_id}/${image_hash}.png?size=${normalize_size(size)}"
+}
+
+/// Guild member avatar: `/guilds/{guild_id}/users/{user_id}/avatars/{hash}.{png|gif}?size={size}`.
+pub fn member_avatar_url(guild_id: str, user_id: str, avatar_hash: str, size: u64 = 1024) -> str {
+    "${CDN_BASE}/guilds/${guild_id}/users/${user_id}/avatars/${avatar_hash}.${image_ext(avatar_hash)}?size=${normalize_size(size)}"
+}
+
+/// Guild member banner: `/guilds/{guild_id}/users/{user_id}/banners/{hash}.{png|gif}?size={size}`.
+pub fn member_banner_url(guild_id: str, user_id: str, banner_hash: str, size: u64 = 1024) -> str {
+    "${CDN_BASE}/guilds/${guild_id}/users/${user_id}/banners/${banner_hash}.${image_ext(banner_hash)}?size=${normalize_size(size)}"
+}

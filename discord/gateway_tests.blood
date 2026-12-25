@@ -1,0 +1,160 @@
+namespace discord.gateway_tests
+
+priv fn json(text: str) -> std.json.Value fails { std.json.Bad } {
+    std.json.Value.parse(text)?
+}
+
+test "gateway payload parses envelopes and ignores unknown keys" {
+    let hello: discord.gateway.GatewayPayload = discord.gateway.parse_payload(r#"{"op":10,"d":{"heartbeat_interval":41250},"extra":true}"#)?
+    assert hello.op == 10
+    assert hello.s == .None && hello.t == .None
+    let hdata = hello.d ?? std.json.Value.Null
+    assert hdata.get("heartbeat_interval")?.as_u64() == .Some(41250)
+
+    let dispatch: discord.gateway.GatewayPayload = discord.gateway.parse_payload(r#"{"op":0,"s":7,"t":"MESSAGE_CREATE","d":{"id":"1"}}"#)?
+    assert dispatch.op == 0 && dispatch.s == .Some(7) && dispatch.t == .Some("MESSAGE_CREATE")
+
+    let bad: bool = try {
+        let _ = discord.gateway.parse_payload("not json")?
+        false
+    } catch {
+        discord.gateway.GatewayError.Json { .. } => true,
+        _ => false,
+    }
+    assert bad
+}
+
+test "identify JSON is sparse and carries intents, shard and presence" {
+    let plain_v: std.json.Value = json(discord.gateway.identify_json(discord.gateway.GatewayConfig.new("tok", 513u64)))?
+    assert plain_v.get("op")?.as_u64() == .Some(2)
+    let d = plain_v.get("d")?
+    assert d.get("token")?.as_str() == .Some("tok")
+    assert d.get("intents")?.as_u64() == .Some(513)
+    assert d.get_view("shard") is .None
+    assert d.get_view("presence") is .None
+    assert d.get_view("large_threshold") is .None
+    let props = d.get("properties")?
+    assert props.get("browser")?.as_str() == .Some("DiscordBlood")
+
+    let cfg: discord.gateway.GatewayConfig = discord.gateway.GatewayConfig.new("tok", 33281u64)
+        .with_shard(1u64, 4u64)
+        .with_large_threshold(250u64)
+        .with_presence(discord.gateway.UpdatePresence {
+            status: "idle",
+            activities: [discord.gateway.PresenceActivity { name: "with blood", kind: 0 }],
+        })
+    let v: std.json.Value = json(discord.gateway.identify_json(cfg))?
+    let full = v.get("d")?
+    let shard = full.get("shard")?
+    assert shard.at(0)?.as_u64() == .Some(1) && shard.at(1)?.as_u64() == .Some(4)
+    assert full.get("large_threshold")?.as_u64() == .Some(250)
+    let presence = full.get("presence")?
+    assert presence.get("status")?.as_str() == .Some("idle")
+    let activities = presence.get("activities")?
+    let first = activities.at(0)?
+    assert first.get("name")?.as_str() == .Some("with blood")
+    assert first.get("type")?.as_u64() == .Some(0)
+    assert first.get_view("url") is .None
+}
+
+test "resume, heartbeat and presence payloads" {
+    let cfg: discord.gateway.GatewayConfig = discord.gateway.GatewayConfig.new("tok", 1u64)
+    let session: discord.gateway.Session = discord.gateway.Session { session_id: "sess", sequence: .Some(42) }
+    let rv: std.json.Value = json(discord.gateway.resume_json(cfg, session))?
+    assert rv.get("op")?.as_u64() == .Some(6)
+    let data = rv.get("d")?
+    assert data.get("session_id")?.as_str() == .Some("sess")
+    assert data.get("seq")?.as_u64() == .Some(42)
+    assert data.get("token")?.as_str() == .Some("tok")
+
+    assert discord.gateway.heartbeat_json(.None) == r#"{"op":1,"d":null}"#
+    assert discord.gateway.heartbeat_json(.Some(42)) == r#"{"op":1,"d":42}"#
+
+    let pv: std.json.Value = json(discord.gateway.presence_json(discord.gateway.UpdatePresence {
+        status: "dnd",
+        afk: true,
+        activities: [discord.gateway.PresenceActivity { name: "x", kind: 3 }],
+    }))?
+    assert pv.get("op")?.as_u64() == .Some(3)
+    let pd = pv.get("d")?
+    assert pd.get("status")?.as_str() == .Some("dnd")
+    assert pd.get("afk")?.as_bool() == .Some(true)
+    assert pd.get_view("since") is .None
+    let act = pd.get("activities")?.at(0)?
+    assert act.get("type")?.as_u64() == .Some(3)
+    assert act.get_view("state") is .None
+}
+
+test "resume URL normalization" {
+    assert discord.gateway.resume_url("wss://gateway-us-east1-b.discord.gg", "wss://fallback") == "wss://gateway-us-east1-b.discord.gg/?v=10&encoding=json"
+    assert discord.gateway.resume_url("wss://example.invalid/", "wss://fallback") == "wss://example.invalid/?v=10&encoding=json"
+    assert discord.gateway.resume_url("", "wss://gateway.discord.gg/?v=10&encoding=json") == "wss://gateway.discord.gg/?v=10&encoding=json"
+    assert discord.gateway.resume_url("wss://x.invalid/gw?already=1", "fallback") == "wss://x.invalid/gw?already=1"
+}
+
+test "dispatch parser decodes READY and MESSAGE_CREATE" {
+    let ready_data: std.json.Value = json(r#"{"v":10,"user":{"id":"1","username":"bot"},"guilds":[{"id":"2","unavailable":true}],"session_id":"sess-1","resume_gateway_url":"wss://resume.invalid","application":{"id":"1","name":"App"}}"#)?
+    let ready_ev: discord.gateway.GatewayEvent = discord.gateway.parse_dispatch("READY", ready_data)
+    match ready_ev {
+        discord.gateway.GatewayEvent.Ready(ready) => {
+            assert ready.user.username == "bot"
+            assert ready.session_id == "sess-1"
+            assert ready.resume_gateway_url == "wss://resume.invalid"
+            assert ready.guilds[0].unavailable == .Some(true)
+            assert ready.application is .Some(a) && a.name == "App"
+        },
+        _ => assert false,
+    }
+
+    let msg_data: std.json.Value = json(r#"{"id":"10","channel_id":"20","guild_id":"30","content":"hello world","timestamp":"2026-12-24T00:00:00+00:00","author":{"id":"42","username":"alice","discriminator":"0","avatar":null,"bot":false},"mentions":[],"mention_roles":[],"attachments":[],"embeds":[{"title":"T","fields":[{"name":"n","value":"v","inline":true}]}],"pinned":false,"mention_everyone":false,"tts":false,"type":0,"flags":0,"components":[]}"#)?
+    let msg_ev: discord.gateway.GatewayEvent = discord.gateway.parse_dispatch("MESSAGE_CREATE", msg_data)
+    match msg_ev {
+        discord.gateway.GatewayEvent.MessageCreate(m) => {
+            assert m.id == "10" && m.channel_id == "20" && m.content == "hello world"
+            assert m.author.username == "alice" && !m.author.bot
+            assert m.embeds[0].title == .Some("T")
+            assert m.embeds[0].fields[0].inline
+        },
+        _ => assert false,
+    }
+    assert discord.gateway.event_name(discord.gateway.GatewayEvent.MessageCreate(discord.model.Message { id: "1", channel_id: "2" })) == "MESSAGE_CREATE"
+}
+
+test "dispatch parser decodes INTERACTION_CREATE with option values" {
+    let data: std.json.Value = json(r#"{"id":"i1","application_id":"a1","type":2,"token":"tok","version":1,"data":{"id":"c1","name":"echo","type":1,"options":[{"type":3,"name":"text","value":"hi"}]},"channel_id":"c","guild_id":"g","member":{"user":{"id":"u","username":"bob"},"roles":["r"],"joined_at":"2026-01-01T00:00:00+00:00","deaf":false,"mute":false},"app_permissions":"81920","entitlements":[]}"#)?
+    let ev: discord.gateway.GatewayEvent = discord.gateway.parse_dispatch("INTERACTION_CREATE", data)
+    match ev {
+        discord.gateway.GatewayEvent.InteractionCreate(i) => {
+            assert i.id == "i1" && i.kind == 2 && i.token == "tok"
+            assert i.guild_id == .Some("g") && i.member is .Some(m) && m.user is .Some(u) && u.username == "bob"
+            let d = i.data ?? discord.model.InteractionData {}
+            assert d.name == .Some("echo")
+            assert d.options[0].name == "text"
+            assert d.options[0].value is .Some(v) && v.as_str() == .Some("hi")
+        },
+        _ => assert false,
+    }
+}
+
+test "dispatch parser keeps unknown events and malformed known events" {
+    let unknown: discord.gateway.GatewayEvent = discord.gateway.parse_dispatch("FUTURE_EVENT", json(r#"{"x":1}"#)?)
+    match unknown {
+        discord.gateway.GatewayEvent.Unknown { name, data } => {
+            assert name == "FUTURE_EVENT"
+            assert data.get("x")?.as_u64() == .Some(1)
+        },
+        _ => assert false,
+    }
+    assert discord.gateway.event_name(discord.gateway.GatewayEvent.Unknown { name: "FUTURE_EVENT", data: std.json.Value.Null }) == "FUTURE_EVENT"
+
+    let malformed: discord.gateway.GatewayEvent = discord.gateway.parse_dispatch("READY", json("{}")?)
+    match malformed {
+        discord.gateway.GatewayEvent.DecodeFailed { name, detail, data } => {
+            assert name == "READY"
+            assert detail.len() > 0
+            assert data.is_object()
+        },
+        _ => assert false,
+    }
+    assert discord.gateway.parse_dispatch("RESUMED", std.json.Value.Null) is .Resumed
+}

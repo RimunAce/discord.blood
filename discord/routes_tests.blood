@@ -1,0 +1,166 @@
+namespace discord.routes_tests
+
+test "generated route counts match the OpenAPI snapshot" {
+    assert discord.rest.GENERATED_PATH_COUNT == 157u64
+    assert discord.rest.GENERATED_OPERATION_COUNT == 250u64
+    assert discord.rest.GENERATED_FUNCTION_COUNT == 250u64
+    assert discord.rest.GENERATED_FUNCTION_COUNT == discord.rest.GENERATED_OPERATION_COUNT
+    assert discord.rest.GENERATED_AUTH_OPERATION_COUNT == 228u64
+    assert discord.rest.GENERATED_OPTIONAL_AUTH_OPERATION_COUNT == 22u64
+    assert discord.rest.GENERATED_PUBLIC_OPERATION_COUNT == 0u64
+    assert discord.rest.GENERATED_AUTH_OPERATION_COUNT + discord.rest.GENERATED_OPTIONAL_AUTH_OPERATION_COUNT + discord.rest.GENERATED_PUBLIC_OPERATION_COUNT == discord.rest.GENERATED_OPERATION_COUNT
+}
+
+test "get_gateway optional auth works with bot and public clients" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), std.tasks.Tasks.Deterministic } {
+        http.ClientStubCtrl.on_get("/api/v10/gateway", 200, r#"{"url":"wss://gateway.discord.gg"}"#)
+        let bot: discord.rest.RestClient = discord.rest.RestClient.new("test-token")
+        let anon: discord.rest.RestClient = discord.rest.RestClient.public()
+        let authed: discord.rest.RestResponse = bot.get_gateway()?
+        let anonymous: discord.rest.RestResponse = anon.get_gateway()?
+        assert authed.status == 200 && anonymous.status == 200
+        assert authed.body == r#"{"url":"wss://gateway.discord.gg"}"#
+        assert http.ClientStubCtrl.request_count() == 2u64
+        let reqs: Vec<http.ClientRequest> = http.ClientStubCtrl.requests()
+        assert reqs[0].url == "https://discord.com/api/v10/gateway"
+        assert reqs[0].headers.get("Authorization") == Option.Some("Bot test-token")
+        assert reqs[1].url == "https://discord.com/api/v10/gateway"
+        assert reqs[1].headers.get("Authorization") is .None
+    }
+}
+
+test "get_channel interpolates path and encodes audit log reason" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), std.tasks.Tasks.Deterministic } {
+        http.ClientStubCtrl.on_get("/api/v10/channels/123456789012345678", 200, r#"{"id":"123456789012345678","type":0}"#)
+        let c: discord.rest.RestClient = discord.rest.RestClient.new("test-token")
+        let resp: discord.rest.RestResponse = c.get_channel("123456789012345678", "cleanup test")?
+        assert resp.status == 200
+        assert resp.body == r#"{"id":"123456789012345678","type":0}"#
+        let reqs: Vec<http.ClientRequest> = http.ClientStubCtrl.requests()
+        assert reqs[0].url == "https://discord.com/api/v10/channels/123456789012345678"
+        assert reqs[0].method == http.Method.Get
+        assert reqs[0].headers.get("X-Audit-Log-Reason") == Option.Some("cleanup%20test")
+    }
+}
+
+test "list_messages encodes optional query params and omits None" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), std.tasks.Tasks.Deterministic } {
+        http.ClientStubCtrl.on(
+            http.Method.Get,
+            http.StubMatch.Target { target: "/api/v10/channels/42/messages?before=999&limit=50" },
+            200,
+            "[]",
+        )
+        http.ClientStubCtrl.on_get("/api/v10/channels/42/messages", 200, r#"[{"id":"1"}]"#)
+        let c: discord.rest.RestClient = discord.rest.RestClient.new("test-token")
+        let filtered: discord.rest.RestResponse = c.list_messages("42", Option.None, Option.Some("999"), Option.None, Option.Some(50))?
+        let plain: discord.rest.RestResponse = c.list_messages("42")?
+        assert filtered.status == 200 && filtered.body == "[]"
+        assert plain.status == 200 && plain.body == r#"[{"id":"1"}]"#
+        assert http.ClientStubCtrl.request_count() == 2u64
+        let reqs: Vec<http.ClientRequest> = http.ClientStubCtrl.requests()
+        assert reqs[0].url == "https://discord.com/api/v10/channels/42/messages?before=999&limit=50"
+        assert reqs[1].url == "https://discord.com/api/v10/channels/42/messages"
+    }
+}
+
+test "search_guild_members encodes required query value" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), std.tasks.Tasks.Deterministic } {
+        http.ClientStubCtrl.on(
+            http.Method.Get,
+            http.StubMatch.Target { target: "/api/v10/guilds/77/members/search?query=hello%20world" },
+            200,
+            "[]",
+        )
+        let c: discord.rest.RestClient = discord.rest.RestClient.new("test-token")
+        let resp: discord.rest.RestResponse = c.search_guild_members("77", "hello world")?
+        assert resp.status == 200
+        assert http.ClientStubCtrl.request_count() == 1u64
+    }
+}
+
+test "array query params repeat the key and empty arrays add nothing" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), std.tasks.Tasks.Deterministic } {
+        http.ClientStubCtrl.on(
+            http.Method.Get,
+            http.StubMatch.Target { target: "/api/v10/guilds/1/scheduled-events/2/users/counts?guild_scheduled_event_exception_ids=3&guild_scheduled_event_exception_ids=4" },
+            200,
+            r#"{"count":2}"#,
+        )
+        http.ClientStubCtrl.on_get("/api/v10/guilds/1/scheduled-events/2/users/counts", 200, r#"{"count":0}"#)
+        let c: discord.rest.RestClient = discord.rest.RestClient.new("test-token")
+        let many: discord.rest.RestResponse = c.count_guild_scheduled_event_users("1", "2", ["3", "4"])?
+        let none: discord.rest.RestResponse = c.count_guild_scheduled_event_users("1", "2")?
+        assert many.body == r#"{"count":2}"#
+        assert none.body == r#"{"count":0}"#
+        let reqs: Vec<http.ClientRequest> = http.ClientStubCtrl.requests()
+        assert reqs[0].url == "https://discord.com/api/v10/guilds/1/scheduled-events/2/users/counts?guild_scheduled_event_exception_ids=3&guild_scheduled_event_exception_ids=4"
+        assert reqs[1].url == "https://discord.com/api/v10/guilds/1/scheduled-events/2/users/counts"
+    }
+}
+
+test "create_message sends JSON body to interpolated channel path" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), std.tasks.Tasks.Deterministic } {
+        http.ClientStubCtrl.on_post("/api/v10/channels/555/messages", 200, r#"{"id":"1","content":"hi"}"#)
+        let c: discord.rest.RestClient = discord.rest.RestClient.new("test-token")
+        let resp: discord.rest.RestResponse = c.create_message("555", r#"{"content":"hi"}"#)?
+        assert resp.status == 200
+        assert resp.body == r#"{"id":"1","content":"hi"}"#
+        assert http.ClientStubCtrl.request_count() == 1u64
+        let reqs: Vec<http.ClientRequest> = http.ClientStubCtrl.requests()
+        assert reqs[0].url == "https://discord.com/api/v10/channels/555/messages"
+        assert reqs[0].method == http.Method.Post
+        assert reqs[0].headers.get("Authorization") == Option.Some("Bot test-token")
+        match reqs[0].body {
+            http.ClientBody.Json { data } => assert data == r#"{"content":"hi"}"#,
+            _ => assert false,
+        }
+    }
+}
+
+test "webhook token routes work with a public client" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), std.tasks.Tasks.Deterministic } {
+        http.ClientStubCtrl.on(
+            http.Method.Post,
+            http.StubMatch.Target { target: "/api/v10/webhooks/900/secret-token?wait=true" },
+            200,
+            r#"{"id":"1"}"#,
+        )
+        http.ClientStubCtrl.on_get("/api/v10/webhooks/900/secret-token", 200, r#"{"id":"900","token":"secret-token"}"#)
+        let anon: discord.rest.RestClient = discord.rest.RestClient.public()
+        let posted: discord.rest.RestResponse = anon.execute_webhook("900", "secret-token", r#"{"content":"yo"}"#, Option.Some(true))?
+        let fetched: discord.rest.RestResponse = anon.get_webhook_by_token("900", "secret-token")?
+        assert posted.status == 200 && fetched.status == 200
+        assert http.ClientStubCtrl.request_count() == 2u64
+        let reqs: Vec<http.ClientRequest> = http.ClientStubCtrl.requests()
+        assert reqs[0].url == "https://discord.com/api/v10/webhooks/900/secret-token?wait=true"
+        assert reqs[0].method == http.Method.Post
+        assert reqs[0].headers.get("Authorization") is .None
+        assert reqs[1].url == "https://discord.com/api/v10/webhooks/900/secret-token"
+        assert reqs[1].method == http.Method.Get
+        assert reqs[1].headers.get("Authorization") is .None
+        match reqs[0].body {
+            http.ClientBody.Json { data } => assert data == r#"{"content":"yo"}"#,
+            _ => assert false,
+        }
+    }
+}
+
+test "bulk_set_application_commands sends PUT body and auth" {
+    provide { http.Client.Stub(http.ClientStubConfig.empty()), std.tasks.Tasks.Deterministic } {
+        http.ClientStubCtrl.on_put("/api/v10/applications/321/commands", 200, "[]")
+        let c: discord.rest.RestClient = discord.rest.RestClient.new("test-token")
+        let body: str = r#"[{"name":"ping","description":"pong"}]"#
+        let resp: discord.rest.RestResponse = c.bulk_set_application_commands("321", body)?
+        assert resp.status == 200 && resp.body == "[]"
+        assert http.ClientStubCtrl.request_count() == 1u64
+        let reqs: Vec<http.ClientRequest> = http.ClientStubCtrl.requests()
+        assert reqs[0].url == "https://discord.com/api/v10/applications/321/commands"
+        assert reqs[0].method == http.Method.Put
+        assert reqs[0].headers.get("Authorization") == Option.Some("Bot test-token")
+        match reqs[0].body {
+            http.ClientBody.Json { data } => assert data == body,
+            _ => assert false,
+        }
+    }
+}

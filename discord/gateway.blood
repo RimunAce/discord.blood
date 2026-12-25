@@ -1,0 +1,776 @@
+/// Discord gateway (v10) client: WebSocket lifecycle, identify/resume, heartbeats,
+/// dispatch decoding, and reconnection signals.
+namespace discord.gateway
+
+pub const DEFAULT_GATEWAY_URL: str = "wss://gateway.discord.gg/?v=10&encoding=json"
+pub const GATEWAY_VERSION: u64 = 10
+/// Large guild dispatches can exceed pkg/http's 4 MiB default message bound.
+pub const GATEWAY_MAX_FRAME_BYTES: u64 = 16_777_216
+pub const GATEWAY_MAX_MESSAGE_BYTES: u64 = 67_108_864
+
+pub const OP_DISPATCH: u64 = 0
+pub const OP_HEARTBEAT: u64 = 1
+pub const OP_IDENTIFY: u64 = 2
+pub const OP_PRESENCE_UPDATE: u64 = 3
+pub const OP_VOICE_STATE_UPDATE: u64 = 4
+pub const OP_RESUME: u64 = 6
+pub const OP_RECONNECT: u64 = 7
+pub const OP_REQUEST_GUILD_MEMBERS: u64 = 8
+pub const OP_INVALID_SESSION: u64 = 9
+pub const OP_HELLO: u64 = 10
+pub const OP_HEARTBEAT_ACK: u64 = 11
+
+pub const CLOSE_UNKNOWN_ERROR: u16 = 4000
+pub const CLOSE_UNKNOWN_OPCODE: u16 = 4001
+pub const CLOSE_DECODE_ERROR: u16 = 4002
+pub const CLOSE_NOT_AUTHENTICATED: u16 = 4003
+pub const CLOSE_AUTHENTICATION_FAILED: u16 = 4004
+pub const CLOSE_ALREADY_AUTHENTICATED: u16 = 4005
+pub const CLOSE_INVALID_SEQ: u16 = 4007
+pub const CLOSE_RATE_LIMITED: u16 = 4008
+pub const CLOSE_SESSION_TIMED_OUT: u16 = 4009
+pub const CLOSE_INVALID_SHARD: u16 = 4010
+pub const CLOSE_SHARDING_REQUIRED: u16 = 4011
+pub const CLOSE_INVALID_API_VERSION: u16 = 4012
+pub const CLOSE_INVALID_INTENTS: u16 = 4013
+pub const CLOSE_DISALLOWED_INTENTS: u16 = 4014
+
+/// Connection properties sent in IDENTIFY.
+@derive(std.Json, std.Eq)
+pub struct IdentifyProperties {
+    pub os: str = "blood"
+    pub browser: str = "DiscordBlood"
+    pub device: str = "DiscordBlood"
+}
+
+/// Minimal activity shape accepted by PRESENCE_UPDATE / IDENTIFY.
+@derive(std.Json, std.Eq)
+pub struct PresenceActivity {
+    pub name: str
+    @std.Json(rename: "type")
+    pub kind: u64 = 0
+    @std.Json(omit_empty: true)
+    pub url: Option<str> = .None
+    @std.Json(omit_empty: true)
+    pub state: Option<str> = .None
+    @std.Json(omit_empty: true)
+    pub details: Option<str> = .None
+    @std.Json(omit_empty: true)
+    pub application_id: Option<str> = .None
+}
+
+/// Gateway presence payload (also used by `Gateway.set_presence`).
+@derive(std.Json, std.Eq)
+pub struct UpdatePresence {
+    @std.Json(omit_empty: true)
+    pub since: Option<u64> = .None
+    pub activities: Vec<PresenceActivity> = []
+    pub status: str = "online"
+    pub afk: bool = false
+}
+
+/// Bot gateway configuration. `token` is a secret; this type has no Show/JSON derive.
+pub struct GatewayConfig {
+    pub token: str
+    pub intents: u64 = 0
+    pub shard: Option<Vec<u64>> = .None
+    pub presence: Option<UpdatePresence> = .None
+    pub gateway_url: str = DEFAULT_GATEWAY_URL
+    pub connect_timeout_ms: u64 = 10_000
+    pub identify_timeout_ms: u64 = 15_000
+    pub large_threshold: Option<u64> = .None
+    pub auto_identify: bool = true
+}
+
+pub fn GatewayConfig.new(token: str, intents: u64) -> GatewayConfig {
+    GatewayConfig { token: token.clone(), intents }
+}
+
+pub fn GatewayConfig.with_shard(c: GatewayConfig, shard_id: u64, shard_count: u64) -> GatewayConfig {
+    GatewayConfig {
+        token: c.token.clone(),
+        intents: c.intents,
+        shard: .Some([shard_id, shard_count]),
+        presence: c.presence.clone(),
+        gateway_url: c.gateway_url.clone(),
+        connect_timeout_ms: c.connect_timeout_ms,
+        identify_timeout_ms: c.identify_timeout_ms,
+        large_threshold: c.large_threshold,
+        auto_identify: c.auto_identify,
+    }
+}
+
+pub fn GatewayConfig.with_presence(c: GatewayConfig, presence: UpdatePresence) -> GatewayConfig {
+    GatewayConfig {
+        token: c.token.clone(),
+        intents: c.intents,
+        shard: c.shard.clone(),
+        presence: .Some(presence.clone()),
+        gateway_url: c.gateway_url.clone(),
+        connect_timeout_ms: c.connect_timeout_ms,
+        identify_timeout_ms: c.identify_timeout_ms,
+        large_threshold: c.large_threshold,
+        auto_identify: c.auto_identify,
+    }
+}
+
+pub fn GatewayConfig.with_gateway_url(c: GatewayConfig, url: str) -> GatewayConfig {
+    GatewayConfig {
+        token: c.token.clone(),
+        intents: c.intents,
+        shard: c.shard.clone(),
+        presence: c.presence.clone(),
+        gateway_url: url.clone(),
+        connect_timeout_ms: c.connect_timeout_ms,
+        identify_timeout_ms: c.identify_timeout_ms,
+        large_threshold: c.large_threshold,
+        auto_identify: c.auto_identify,
+    }
+}
+
+pub fn GatewayConfig.with_timeouts(c: GatewayConfig, connect_timeout_ms: u64, identify_timeout_ms: u64) -> GatewayConfig {
+    GatewayConfig {
+        token: c.token.clone(),
+        intents: c.intents,
+        shard: c.shard.clone(),
+        presence: c.presence.clone(),
+        gateway_url: c.gateway_url.clone(),
+        connect_timeout_ms,
+        identify_timeout_ms,
+        large_threshold: c.large_threshold,
+        auto_identify: c.auto_identify,
+    }
+}
+
+pub fn GatewayConfig.with_large_threshold(c: GatewayConfig, threshold: u64) -> GatewayConfig {
+    GatewayConfig {
+        token: c.token.clone(),
+        intents: c.intents,
+        shard: c.shard.clone(),
+        presence: c.presence.clone(),
+        gateway_url: c.gateway_url.clone(),
+        connect_timeout_ms: c.connect_timeout_ms,
+        identify_timeout_ms: c.identify_timeout_ms,
+        large_threshold: .Some(threshold),
+        auto_identify: c.auto_identify,
+    }
+}
+
+/// Resumable session state returned by `Gateway.session` and accepted by `Gateway.connect_with_session`.
+@derive(std.Eq)
+pub struct Session {
+    pub session_id: str = ""
+    pub sequence: Option<u64> = .None
+    pub resume_gateway_url: str = "",
+}
+
+/// Decoded gateway envelope.
+@derive(std.Json, std.Eq)
+pub struct GatewayPayload {
+    pub op: u64
+    pub d: Option<std.json.Value> = .None
+    pub s: Option<u64> = .None
+    pub t: Option<str> = .None,
+}
+
+@derive(std.Json)
+priv struct IdentifyEnvelope {
+    pub op: u64 = 2
+    pub d: IdentifyPayload
+}
+
+@derive(std.Json)
+priv struct IdentifyPayload {
+    pub token: str
+    pub intents: u64
+    pub properties: IdentifyProperties = IdentifyProperties {}
+    @std.Json(omit_empty: true)
+    pub shard: Option<Vec<u64>> = .None
+    @std.Json(omit_empty: true)
+    pub presence: Option<UpdatePresence> = .None
+    @std.Json(omit_empty: true)
+    pub large_threshold: Option<u64> = .None
+}
+
+@derive(std.Json)
+priv struct ResumeData {
+    pub token: str
+    pub session_id: str
+    pub seq: u64
+}
+
+@derive(std.Json)
+priv struct ResumeEnvelope {
+    pub op: u64 = 6
+    pub d: ResumeData
+}
+
+@derive(std.Json)
+priv struct PresenceEnvelope {
+    pub op: u64 = 3
+    pub d: UpdatePresence
+}
+
+@derive(std.Json)
+priv struct GuildMembersData {
+    pub guild_id: str
+    @std.Json(omit_empty: true)
+    pub user_ids: Vec<str> = []
+    @std.Json(omit_empty: true)
+    pub query: Option<str> = .None
+    pub limit: u64 = 0
+    pub presences: bool = false
+    @std.Json(omit_empty: true)
+    pub nonce: Option<str> = .None
+}
+
+@derive(std.Json)
+priv struct GuildMembersEnvelope {
+    pub op: u64 = 8
+    pub d: GuildMembersData
+}
+
+/// Gateway failures. `next` returns control-state results in `GatewayPoll`; errors here are transport/protocol faults.
+@derive(std.Eq)
+pub enum GatewayError {
+    InvalidConfig { detail: str },
+    Connect { detail: str },
+    Protocol { detail: str },
+    Json { detail: str },
+    Transport { detail: str },
+    Send { detail: str },
+}
+
+impl std.Show for GatewayError {
+    fn show(x: Self, mut s: str) {
+        match x {
+            GatewayError.InvalidConfig { detail } => { s.push("gateway config: "); s.push(detail) },
+            GatewayError.Connect { detail } => { s.push("gateway connect: "); s.push(detail) },
+            GatewayError.Protocol { detail } => { s.push("gateway protocol: "); s.push(detail) },
+            GatewayError.Json { detail } => { s.push("gateway json: "); s.push(detail) },
+            GatewayError.Transport { detail } => { s.push("gateway transport: "); s.push(detail) },
+            GatewayError.Send { detail } => { s.push("gateway send: "); s.push(detail) },
+        }
+    }
+}
+
+/// Result of `Gateway.next`: a dispatch event or a lifecycle signal. Heartbeats/ACKs are handled internally.
+@derive(std.Eq)
+pub enum GatewayPoll {
+    Event(GatewayEvent),
+    Reconnect,
+    InvalidSession { resumable: bool },
+    Closed { code: u16, reason: str },
+    Timeout,
+}
+
+/// Connected and authenticated (IDENTIFY or RESUME sent) gateway session.
+/// Linear because it owns the live `http.WsConn`; consume with `Gateway.close` or `Gateway.abort`.
+pub struct Gateway {
+    conn: http.WsConn,
+    config: GatewayConfig,
+    session: Session,
+    heartbeat_interval_ms: u64,
+    next_heartbeat_at_ms: u64,
+    last_heartbeat_sent_ms: u64,
+    awaiting_ack: bool,
+    latency_ms: Option<u64>,
+}
+
+priv fn clone_config(c: GatewayConfig) -> GatewayConfig {
+    GatewayConfig {
+        token: c.token.clone(),
+        intents: c.intents,
+        shard: c.shard.clone(),
+        presence: c.presence.clone(),
+        gateway_url: c.gateway_url.clone(),
+        connect_timeout_ms: c.connect_timeout_ms,
+        identify_timeout_ms: c.identify_timeout_ms,
+        large_threshold: c.large_threshold,
+        auto_identify: c.auto_identify,
+    }
+}
+
+/// JSON payload for gateway IDENTIFY (op 2).
+pub fn identify_json(config: GatewayConfig) -> str {
+    let payload: IdentifyPayload = IdentifyPayload {
+        token: config.token.clone(),
+        intents: config.intents,
+        properties: IdentifyProperties {},
+        shard: config.shard.clone(),
+        presence: config.presence.clone(),
+        large_threshold: config.large_threshold,
+    }
+    std.json.encode(IdentifyEnvelope { d: payload })
+}
+
+/// JSON payload for gateway RESUME (op 6).
+pub fn resume_json(config: GatewayConfig, session: Session) -> str {
+    let payload: ResumeData = ResumeData {
+        token: config.token.clone(),
+        session_id: session.session_id.clone(),
+        seq: session.sequence ?? 0u64,
+    }
+    std.json.encode(ResumeEnvelope { d: payload })
+}
+
+/// JSON payload for a gateway heartbeat (op 1). `sequence` is null before the first dispatch.
+pub fn heartbeat_json(sequence: Option<u64>) -> str {
+    match sequence {
+        .Some(seq) => "{\"op\":1,\"d\":$seq}",
+        .None => "{\"op\":1,\"d\":null}",
+    }
+}
+
+/// JSON payload for PRESENCE_UPDATE (op 3).
+pub fn presence_json(presence: UpdatePresence) -> str {
+    std.json.encode(PresenceEnvelope { d: presence.clone() })
+}
+
+/// Decodes a gateway text frame into its envelope. Unknown fields are ignored.
+pub fn parse_payload(text: str) -> GatewayPayload fails { GatewayError } {
+    let res: Result<GatewayPayload, std.json.Bad> = try {
+        Result<GatewayPayload, std.json.Bad>.Ok(std.json.decode<GatewayPayload>(text)?)
+    } catch {
+        bad => Result<GatewayPayload, std.json.Bad>.Err(bad),
+    }
+    match res {
+        .Ok(v) => v,
+        .Err(bad) => fail GatewayError.Json { detail: bad.format() },
+    }
+}
+
+/// Builds the resume websocket URL from Discord's `resume_gateway_url` (host only) or a full URL.
+pub fn resume_url(base: str, gateway_url: str) -> str {
+    let trimmed: str = base.trim()
+    let out: str = if trimmed.len() > 0 { trimmed.clone() } else { gateway_url.clone() }
+    if out.contains("?") { return out }
+    let root: str = if out.ends_with("/") { out[0..out.len() - 1].clone() } else { out.clone() }
+    "$root/?v=10&encoding=json"
+}
+
+priv fn saturating_add(a: u64, b: u64) -> u64 {
+    if std.u64.MAX - a <= b { std.u64.MAX } else { a + b }
+}
+
+priv fn saturating_mul_u64(a: u64, b: u64) -> u64 {
+    if a == 0u64 || b == 0u64 { return 0u64 }
+    if a > std.u64.MAX / b { std.u64.MAX } else { a * b }
+}
+
+priv fn parse_hello_interval(payload: GatewayPayload) -> Result<u64, GatewayError> {
+    let data: std.json.Value = match payload.d.clone() {
+        .Some(v) => v,
+        .None => return Result<u64, GatewayError>.Err(GatewayError.Protocol { detail: "HELLO payload is missing" }),
+    }
+    let interval: u64 = match data.get_view("heartbeat_interval") {
+        .Some(v) => match v.as_u64() {
+            .Some(ms) => ms,
+            .None => return Result<u64, GatewayError>.Err(GatewayError.Protocol { detail: "HELLO heartbeat_interval is not an integer" }),
+        },
+        .None => return Result<u64, GatewayError>.Err(GatewayError.Protocol { detail: "HELLO heartbeat_interval is missing" }),
+    }
+    if interval == 0u64 { return Result<u64, GatewayError>.Err(GatewayError.Protocol { detail: "HELLO heartbeat_interval is zero" }) }
+    Result<u64, GatewayError>.Ok(interval)
+}
+
+priv fn map_ws_error(err: http.WsConnError) -> GatewayError {
+    GatewayError.Transport { detail: std.text.show(err) }
+}
+
+priv fn read_hello(mut conn: http.WsConn, deadline: u64) -> Result<u64, GatewayError>
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random } {
+    loop {
+        let ev_opt: Option<http.WsEvent> = try {
+            conn.next_event(deadline)?
+        } catch {
+            err => return Result<u64, GatewayError>.Err(map_ws_error(err)),
+        }
+        let ev: http.WsEvent = match ev_opt {
+            .Some(e) => e,
+            .None => return Result<u64, GatewayError>.Err(GatewayError.Connect { detail: "connection closed before HELLO" }),
+        }
+        match ev {
+            http.WsEvent.Opened { .. } | http.WsEvent.Ping(_) | http.WsEvent.Pong(_) => (),
+            http.WsEvent.Closed(http.WsClosed.Clean(http.WsClose.Status { code, reason })) => {
+                return Result<u64, GatewayError>.Err(GatewayError.Connect { detail: "closed during HELLO: $code $reason" })
+            },
+            http.WsEvent.Closed(http.WsClosed.Clean(http.WsClose.NoStatus)) => {
+                return Result<u64, GatewayError>.Err(GatewayError.Connect { detail: "closed during HELLO" })
+            },
+            http.WsEvent.Closed(http.WsClosed.Abnormal) => {
+                return Result<u64, GatewayError>.Err(GatewayError.Connect { detail: "transport closed during HELLO" })
+            },
+            http.WsEvent.Message(http.WsMessage.Binary(_)) => (),
+            http.WsEvent.Message(http.WsMessage.Text(text)) => {
+                let payload: GatewayPayload = try {
+                    parse_payload(text)?
+                } catch {
+                    err => return Result<u64, GatewayError>.Err(err),
+                }
+                if payload.op != OP_HELLO {
+                    return Result<u64, GatewayError>.Err(GatewayError.Protocol { detail: "expected HELLO (op 10), got op ${payload.op}" })
+                }
+                return match parse_hello_interval(payload) {
+                    .Ok(ms) => Result<u64, GatewayError>.Ok(ms),
+                    .Err(err) => Result<u64, GatewayError>.Err(err),
+                }
+            },
+        }
+    }
+    Result<u64, GatewayError>.Err(GatewayError.Connect { detail: "HELLO read loop ended unexpectedly" })
+}
+
+priv fn send_text_raw(mut conn: http.WsConn, text: str, deadline: u64) -> Result<(), GatewayError>
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random } {
+    try {
+        conn.send_text(text, deadline)?
+        Result<(), GatewayError>.Ok(())
+    } catch {
+        err => Result<(), GatewayError>.Err(GatewayError.Send { detail: std.text.show(err) }),
+    }
+}
+
+/// Connects to the Discord gateway, waits for HELLO, then sends IDENTIFY.
+/// Returns once IDENTIFY is sent; READY arrives from `Gateway.next`.
+pub fn connect(config: GatewayConfig) -> Gateway
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.TlsRoots, http.HostLookup }
+    fails { GatewayError } {
+    connect_with_session(config, Session {})?
+}
+
+/// Connects and sends RESUME when `session` has a session id and sequence; otherwise sends IDENTIFY.
+/// Uses `resume_gateway_url` when present.
+pub fn connect_with_session(config: GatewayConfig, session: Session) -> Gateway
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.TlsRoots, http.HostLookup }
+    fails { GatewayError } {
+    if config.token.len() == 0 { fail GatewayError.InvalidConfig { detail: "token is empty" } }
+    let resuming: bool = session.session_id.len() > 0 && session.sequence is .Some(_)
+    let url: str = if resuming {
+        resume_url(session.resume_gateway_url, config.gateway_url)
+    } else {
+        config.gateway_url.clone()
+    }
+    let dial: http.WsDialConfig = http.WsDialConfig {
+        connect_timeout_ms: config.connect_timeout_ms,
+        client: http.WsClientConfig { max_frame_bytes: GATEWAY_MAX_FRAME_BYTES, max_message_bytes: GATEWAY_MAX_MESSAGE_BYTES },
+    }
+    let conn: http.WsConn = try {
+        http.WsConn.connect(url, [], Option.None, dial)?
+    } catch {
+        err => fail GatewayError.Connect { detail: std.text.show(err) },
+    }
+    let started_ns: u64 = std.sys.Clock.now()
+    let hello_deadline: u64 = saturating_add(started_ns, saturating_mul_u64(config.connect_timeout_ms + config.identify_timeout_ms, 1_000_000u64))
+    let interval: u64 = match read_hello(mut conn, hello_deadline) {
+        .Ok(ms) => ms,
+        .Err(err) => {
+            conn.close(http.WsClose.normal(), 1000u64)
+            fail err
+        },
+    }
+    let outbound: str = if resuming {
+        resume_json(config, session)
+    } else {
+        identify_json(config)
+    }
+    let send_deadline: u64 = saturating_add(std.sys.Clock.now(), 10_000_000_000u64)
+    match send_text_raw(mut conn, outbound, send_deadline) {
+        .Ok(()) => (),
+        .Err(err) => {
+            conn.close(http.WsClose.normal(), 1000u64)
+            fail err
+        },
+    }
+    let now_ms: u64 = std.sys.Clock.now() / 1_000_000u64
+    let saved: Session = Session {}
+    if resuming {
+        saved.session_id = session.session_id.clone()
+        saved.sequence = session.sequence
+        saved.resume_gateway_url = session.resume_gateway_url.clone()
+    }
+    Gateway {
+        conn,
+        config: clone_config(config),
+        session: saved,
+        heartbeat_interval_ms: interval,
+        next_heartbeat_at_ms: saturating_add(now_ms, interval),
+        last_heartbeat_sent_ms: 0u64,
+        awaiting_ack: false,
+        latency_ms: Option.None,
+    }
+}
+
+pub fn Gateway.session(g: Gateway) -> Session {
+    Session { session_id: g.session.session_id.clone(), sequence: g.session.sequence, resume_gateway_url: g.session.resume_gateway_url.clone() }
+}
+
+pub fn Gateway.intents(g: Gateway) -> u64 { g.config.intents }
+pub fn Gateway.heartbeat_interval_ms(g: Gateway) -> u64 { g.heartbeat_interval_ms }
+pub fn Gateway.latency_ms(g: Gateway) -> Option<u64> { g.latency_ms }
+pub fn Gateway.awaiting_ack(g: Gateway) -> bool { g.awaiting_ack }
+
+/// Sends a PRESENCE_UPDATE (op 3).
+pub fn Gateway.set_presence(mut g: Gateway, presence: UpdatePresence) -> Option<GatewayError>
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random } {
+    let text: str = presence_json(presence)
+    let deadline: u64 = saturating_add(std.sys.Clock.now(), 10_000_000_000u64)
+    match send_text_raw(mut g.conn, text, deadline) {
+        .Ok(()) => .None,
+        .Err(err) => .Some(err),
+    }
+}
+
+/// Requests guild members (op 8) for the gateway's shard.
+pub fn Gateway.request_guild_members(mut g: Gateway, guild_id: str, query: Option<str>, limit: u64, presences: bool, user_ids: Vec<str>, nonce: Option<str>) -> Option<GatewayError>
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random } {
+    let data: GuildMembersData = GuildMembersData {
+        guild_id: guild_id.clone(),
+        user_ids: user_ids.clone(),
+        query: query.clone(),
+        limit,
+        presences,
+        nonce: nonce.clone(),
+    }
+    let text: str = std.json.encode(GuildMembersEnvelope { d: data })
+    let deadline: u64 = saturating_add(std.sys.Clock.now(), 10_000_000_000u64)
+    match send_text_raw(mut g.conn, text, deadline) {
+        .Ok(()) => .None,
+        .Err(err) => .Some(err),
+    }
+}
+
+/// Waits for the next dispatch event or lifecycle signal, returning the still-open gateway
+/// together with the poll result: `let (gw2, poll) = gw.next(0)?; gw = gw2`.
+///
+/// Taking `Gateway` by value keeps the linear socket consumed on every path: on error this
+/// closes the connection before failing, so plain `?` is safe in bot loops.
+/// `timeout_ms == 0` waits until an event/signal; otherwise returns `.Timeout` after that long.
+/// Heartbeats, heartbeat ACKs, and op 1 server heartbeat requests are handled internally.
+pub fn Gateway.next(move g: Gateway, timeout_ms: u64 = 0) -> (Gateway, GatewayPoll)
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random }
+    fails { GatewayError } {
+    let gw: Gateway = g
+    let res: Result<GatewayPoll, GatewayError> = try {
+        Result<GatewayPoll, GatewayError>.Ok(next_borrowed(mut gw, timeout_ms)?)
+    } catch {
+        err => Result<GatewayPoll, GatewayError>.Err(err),
+    }
+    match res {
+        .Ok(poll) => (gw, poll),
+        .Err(err) => {
+            gw.close(500u64)
+            fail err
+        },
+    }
+}
+
+priv fn next_borrowed(mut g: Gateway, timeout_ms: u64 = 0) -> GatewayPoll
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random }
+    fails { GatewayError } {
+    let started_ns: u64 = std.sys.Clock.now()
+    let overall_deadline: u64 = if timeout_ms == 0u64 {
+        std.u64.MAX
+    } else {
+        saturating_add(started_ns, saturating_mul_u64(timeout_ms, 1_000_000u64))
+    }
+    loop {
+        let now_ns: u64 = std.sys.Clock.now()
+        let now_ms: u64 = now_ns / 1_000_000u64
+        if now_ms >= g.next_heartbeat_at_ms {
+            if g.awaiting_ack { return GatewayPoll.Reconnect }
+            let hb_text: str = heartbeat_json(g.session.sequence)
+            let hb_deadline: u64 = saturating_add(now_ns, 10_000_000_000u64)
+            try {
+                g.conn.send_text(hb_text, hb_deadline)?
+            } catch {
+                err => fail GatewayError.Send { detail: std.text.show(err) },
+            }
+            g.awaiting_ack = true
+            g.last_heartbeat_sent_ms = now_ms
+            g.next_heartbeat_at_ms = saturating_add(now_ms, g.heartbeat_interval_ms)
+            continue
+        }
+        if timeout_ms != 0u64 && now_ns >= overall_deadline { return GatewayPoll.Timeout }
+        let hb_ns: u64 = saturating_mul_u64(g.next_heartbeat_at_ms, 1_000_000u64)
+        let wake_at: u64 = if hb_ns < overall_deadline { hb_ns } else { overall_deadline }
+        if wake_at <= now_ns { continue }
+        let polled: GatewayPoll = poll_inbound(mut g, wake_at, now_ms)?
+        match polled {
+            .Timeout => continue,
+            other => return other,
+        }
+    }
+    GatewayPoll.Timeout
+}
+
+priv fn poll_inbound(mut g: Gateway, wake_at: u64, now_ms: u64) -> GatewayPoll
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random }
+    fails { GatewayError } {
+    let ev_opt: Option<http.WsEvent> = try {
+        g.conn.next_event(wake_at)?
+    } catch {
+        http.WsConnError.Transport(http.FetchError.Timeout {}) => return GatewayPoll.Timeout,
+        err => fail GatewayError.Transport { detail: std.text.show(err) },
+    }
+    let ev: http.WsEvent = match ev_opt {
+        .None => return GatewayPoll.Closed { code: 1006u16, reason: "connection ended" },
+        .Some(e) => e,
+    }
+    let frame_action: FrameAction = match ev {
+        http.WsEvent.Opened { .. } | http.WsEvent.Ping(_) | http.WsEvent.Pong(_) => FrameAction.None,
+        http.WsEvent.Closed(http.WsClosed.Clean(http.WsClose.Status { code, reason })) => {
+            return GatewayPoll.Closed { code, reason: reason.clone() }
+        },
+        http.WsEvent.Closed(http.WsClosed.Clean(http.WsClose.NoStatus)) => {
+            return GatewayPoll.Closed { code: 1005u16, reason: "" }
+        },
+        http.WsEvent.Closed(http.WsClosed.Abnormal) => {
+            return GatewayPoll.Closed { code: 1006u16, reason: "abnormal closure" }
+        },
+        http.WsEvent.Message(http.WsMessage.Binary(_)) => {
+            fail GatewayError.Protocol { detail: "unexpected binary gateway frame" }
+        },
+        http.WsEvent.Message(http.WsMessage.Text(text)) => decode_inbound(text)?,
+    }
+    match frame_action {
+        FrameAction.None => return GatewayPoll.Timeout,
+        FrameAction.Heartbeat => {
+            let hb_text: str = heartbeat_json(g.session.sequence)
+            let deadline: u64 = saturating_add(std.sys.Clock.now(), 10_000_000_000u64)
+            try {
+                g.conn.send_text(hb_text, deadline)?
+            } catch {
+                err => fail GatewayError.Send { detail: std.text.show(err) },
+            }
+            return GatewayPoll.Timeout
+        },
+        FrameAction.Reconnect => return GatewayPoll.Reconnect,
+        FrameAction.InvalidSession { resumable } => return GatewayPoll.InvalidSession { resumable },
+        FrameAction.Hello { interval } => {
+            g.heartbeat_interval_ms = interval
+            let now2_ms: u64 = std.sys.Clock.now() / 1_000_000u64
+            g.next_heartbeat_at_ms = saturating_add(now2_ms, interval)
+            return GatewayPoll.Timeout
+        },
+        FrameAction.HeartbeatAck => {
+            g.awaiting_ack = false
+            if g.last_heartbeat_sent_ms > 0u64 && now_ms >= g.last_heartbeat_sent_ms {
+                g.latency_ms = .Some(now_ms - g.last_heartbeat_sent_ms)
+            }
+            return GatewayPoll.Timeout
+        },
+        FrameAction.Dispatch { sequence, name, data } => {
+            if sequence is .Some(seq) { g.session.sequence = .Some(seq) }
+            let event: GatewayEvent = parse_dispatch(name, data)
+            let event: GatewayEvent = record_ready(mut g.session, move event)
+            return GatewayPoll.Event(event)
+        },
+    }
+    GatewayPoll.Timeout
+}
+
+priv enum FrameAction {
+    None,
+    Heartbeat,
+    Reconnect,
+    InvalidSession { resumable: bool },
+    Hello { interval: u64 },
+    HeartbeatAck,
+    Dispatch { sequence: Option<u64>, name: str, data: std.json.Value },
+}
+
+priv fn decode_inbound(text: str) -> FrameAction fails { GatewayError } {
+    let frame: GatewayPayload = parse_payload(text)?
+    match frame.op {
+        OP_DISPATCH => {
+            let name: str = match frame.t.clone() {
+                .Some(n) => n,
+                .None => fail GatewayError.Protocol { detail: "dispatch payload missing event name" },
+            }
+            let data: std.json.Value = match frame.d.clone() {
+                .Some(v) => v,
+                .None => std.json.Value.Null,
+            }
+            FrameAction.Dispatch { sequence: frame.s, name, data }
+        },
+        OP_HEARTBEAT => FrameAction.Heartbeat,
+        OP_RECONNECT => FrameAction.Reconnect,
+        OP_INVALID_SESSION => {
+            let resumable: bool = match frame.d.clone() {
+                .Some(v) => v.as_bool() ?? false,
+                .None => false,
+            }
+            FrameAction.InvalidSession { resumable }
+        },
+        OP_HELLO => match parse_hello_interval(frame) {
+            .Ok(interval) => FrameAction.Hello { interval },
+            .Err(err) => fail err,
+        },
+        OP_HEARTBEAT_ACK => FrameAction.HeartbeatAck,
+        other => fail GatewayError.Protocol { detail: "unexpected gateway opcode $other" },
+    }
+}
+
+priv fn record_ready(mut session: Session, move event: GatewayEvent) -> GatewayEvent {
+    match event {
+        .Ready(ready) => {
+            session.session_id = ready.session_id.clone()
+            session.resume_gateway_url = ready.resume_gateway_url.clone()
+            GatewayEvent.Ready(ready)
+        },
+        other => other,
+    }
+}
+
+/// Sends a normal close (1000) and consumes the gateway.
+pub fn Gateway.close(move g: Gateway, timeout_ms: u64 = 2000)
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random } {
+    g.conn.close(http.WsClose.normal(), timeout_ms)
+}
+
+/// Drops the socket without a close frame and consumes the gateway.
+pub fn Gateway.abort(move g: Gateway) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } {
+    g.conn.abort()
+}
+
+test "gateway frame actions decode control and dispatch opcodes" {
+    let hb: FrameAction = decode_inbound(r#"{"op":1}"#)?
+    assert hb is .Heartbeat
+    let rc: FrameAction = decode_inbound(r#"{"op":7}"#)?
+    assert rc is .Reconnect
+    let inv: FrameAction = decode_inbound(r#"{"op":9,"d":true}"#)?
+    match inv {
+        FrameAction.InvalidSession { resumable } => assert resumable,
+        _ => assert false,
+    }
+    let inv_no: FrameAction = decode_inbound(r#"{"op":9,"d":false}"#)?
+    match inv_no {
+        FrameAction.InvalidSession { resumable } => assert !resumable,
+        _ => assert false,
+    }
+    let hello: FrameAction = decode_inbound(r#"{"op":10,"d":{"heartbeat_interval":45000}}"#)?
+    match hello {
+        FrameAction.Hello { interval } => assert interval == 45000u64,
+        _ => assert false,
+    }
+    let ack: FrameAction = decode_inbound(r#"{"op":11}"#)?
+    assert ack is .HeartbeatAck
+    let dispatch: FrameAction = decode_inbound(r#"{"op":0,"s":7,"t":"MESSAGE_CREATE","d":{"id":"1","channel_id":"2"}}"#)?
+    match dispatch {
+        FrameAction.Dispatch { sequence, name, data } => {
+            assert sequence == .Some(7u64)
+            assert name == "MESSAGE_CREATE"
+            assert data.get("id")?.as_str() == .Some("1")
+        },
+        _ => assert false,
+    }
+    let bad_op: bool = try {
+        let _ = decode_inbound(r#"{"op":42}"#)?
+        false
+    } catch {
+        GatewayError.Protocol { .. } => true,
+        _ => false,
+    }
+    assert bad_op
+}

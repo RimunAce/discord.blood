@@ -1,0 +1,65 @@
+namespace echo_bot
+
+pub fn main() needs { std.sys.Stdio, std.sys.Env } fails { std.sys.IoError, discord.gateway.GatewayError, discord.rest.DiscordError } {
+    let token: str = std.sys.Env.var("DISCORD_TOKEN") ?? ""
+    if token.len() == 0 {
+        std.sys.Stdio.eprintln("set DISCORD_TOKEN first")
+        return
+    }
+
+    let intents: u64 = discord.intents.GUILDS | discord.intents.GUILD_MESSAGES
+        | discord.intents.DIRECT_MESSAGES | discord.intents.MESSAGE_CONTENT
+    let client: discord.Client = discord.Client.new(token, intents)
+    let rest: discord.rest.RestClient = client.rest()
+    let config: discord.gateway.GatewayConfig = client.gateway_config()
+
+    provide { discord.Host } {
+        let gateway: discord.gateway.Gateway = discord.gateway.connect(config)?
+        loop {
+            let (current, poll) = gateway.next(0u64)?
+            gateway = current
+            match poll {
+                .Event(.MessageCreate(message)) => {
+                    if message.author.bot || !message.content.starts_with("!say ") { continue }
+                    let text: str = message.content[5..].trim()
+                    let payload: str = discord.builder.MessageBuilder.new().content(text)
+                        .allowed_mentions(discord.builder.AllowedMentions.none()).build()
+                    let send_error: Option<discord.rest.DiscordError> = try {
+                        let _ = rest.create_message(message.channel_id, payload)?
+                        .None
+                    } catch {
+                        err => .Some(err)
+                    }
+                    if send_error is .Some(err) {
+                        std.sys.Stdio.eprintln("send failed: ${std.text.show(err)}")
+                    }
+                },
+                .Reconnect => {
+                    let session: discord.gateway.Session = gateway.session()
+                    gateway.abort()
+                    gateway = discord.gateway.connect_with_session(config, session)?
+                },
+                .InvalidSession { resumable } => {
+                    let session: discord.gateway.Session = gateway.session()
+                    if resumable {
+                        gateway.abort()
+                        gateway = discord.gateway.connect_with_session(config, session)?
+                    } else {
+                        gateway.close(2000u64)
+                        gateway = discord.gateway.connect(config)?
+                    }
+                },
+                .Timeout => {
+                    gateway.close(2000u64)
+                    return
+                },
+                .Closed { code, reason } => {
+                    gateway.close(2000u64)
+                    std.sys.Stdio.eprintln("gateway closed: $code $reason")
+                    return
+                },
+                _ => (),
+            }
+        }
+    }
+}
