@@ -35,5 +35,7 @@ jobs:
         run: blood check
       - name: Run offline tests
         run: blood test discord
+      - name: Replay duplicate message and deletion offline
+        run: blood run replay.main
       - name: Check generated routes
         run: python tools/gen_routes.py --check

@@ -1,4 +1,5 @@
 .blood/
+_site/
 target/
 dist/
 __pycache__/

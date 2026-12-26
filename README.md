@@ -19,6 +19,24 @@ discord.blood provides REST and gateway clients, typed events and models, payloa
 
 > This package is pre-alpha. Blood's TLS and cryptography packages are unaudited, and the API bindings follow Discord's preview OpenAPI spec. Use it for experiments, not production bots yet.
 
+## Would your bot reply twice?
+
+Replay the same `!ping` message twice, then delete it. The [example bot](examples/replay/main.blood) checks that it replies once and the message disappears from the cache. It uses the live gateway's JSON decoder and runs offline without a Discord token.
+
+From this checkout with Blood 0.0.23:
+
+```bash
+blood pkg fetch
+blood run replay.main
+```
+
+```text
+pong
+3 dispatches, 1 reply, 0 cached messages
+```
+
+Replace the sample frames with your own [dispatch fixtures](docs/reference.md#offline-gateway-replay) to reproduce a bug in a test.
+
 ## Features
 
 - REST methods for all 250 operations in the pinned Discord API v10 spec, with multipart uploads and 429 retries.
@@ -124,6 +142,7 @@ blood run echo_bot.main
 
 ## Documentation
 
+- [Bot guide](https://discord-blood.respire.my/guide.html) · [Search REST methods](https://discord-blood.respire.my/api.html)
 - [Reference](docs/reference.md): API usage, coverage and limitations.
 - [Echo bot](examples/echo_bot/README.md): setup and gateway behavior.
 - [Contributor notes](AGENTS.md): project layout and Blood 0.0.23 conventions.

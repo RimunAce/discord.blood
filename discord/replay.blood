@@ -1,0 +1,19 @@
+namespace discord.gateway
+
+pub struct ReplayStep {
+    pub sequence: Option<u64>
+    pub event: GatewayEvent,
+}
+
+/// Decode one op 0 JSON frame and apply it to the caller's cache in input order.
+/// Duplicates are intentional: the bot decides which side effects to repeat.
+pub fn replay_dispatch(mut cache: discord.cache.Cache, text: str) -> ReplayStep fails { GatewayError } {
+    match decode_inbound(text)? {
+        .Dispatch { sequence, name, data } => {
+            let event: GatewayEvent = parse_dispatch(name, data)
+            cache.apply(event)
+            ReplayStep { sequence, event }
+        },
+        _ => fail GatewayError.Protocol { detail: "replay expects a dispatch (op 0)" },
+    }
+}

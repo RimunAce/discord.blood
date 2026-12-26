@@ -127,6 +127,25 @@ let gw: discord.gateway.Gateway = discord.gateway.connect(config)?
 - Outbound payload builders (`identify_json`, `resume_json`, `heartbeat_json`, `presence_json`) and the `parse_payload` and `parse_dispatch` functions have unit tests. `parse_dispatch` returns `GatewayEvent.Unknown { name, data }` for unrecognized events and `GatewayEvent.DecodeFailed { name, detail, data }` when a known model rejects a payload.
 - Configurable via `GatewayConfig`: `intents`, `shard`, `presence`, `gateway_url`, `connect_timeout_ms`, `identify_timeout_ms`, `large_threshold`. The transport accepts messages up to 64 MiB and frames up to 16 MiB.
 
+### Offline gateway replay
+
+Pass one JSON dispatch envelope at a time. Keep the same cache across calls to check how a sequence of events changes state.
+
+```blood
+test "a message arrives" {
+    let cache = discord.cache.Cache.new()
+    let frame = r#"{"op":0,"s":9,"t":"MESSAGE_CREATE","d":{"id":"7","channel_id":"2","content":"!ping"}}"#
+    let step = discord.gateway.replay_dispatch(mut cache, frame)?
+    assert step.sequence == .Some(9)
+    assert step.event is .MessageCreate(m) && m.content == "!ping"
+    assert cache.message("7") is .Some(_)
+}
+```
+
+`replay_dispatch` applies each event before returning `ReplayStep`. It preserves input order, repeated events and missing sequence numbers (`.None`). The [demo](../examples/replay/main.blood) tracks message IDs itself to prevent duplicate replies.
+
+Malformed envelopes and control frames fail with `GatewayError` before the cache changes. Unknown event names and mismatched event bodies return `.Unknown` and `.DecodeFailed` just as they do online. Replay skips sockets, session management and timing. Use synthetic fixtures or strip private content and session credentials before saving real frames.
+
 ### Events
 
 `GatewayEvent` has typed variants for READY/RESUMED, channels and threads, guilds/roles/members/emojis/stickers, messages and reactions, interactions, invites, webhooks, audit-log entries, scheduled events, soundboard sounds, stage instances, entitlements, subscriptions, presence and voice state updates. `discord.gateway.event_name(event)` returns the Discord wire name.

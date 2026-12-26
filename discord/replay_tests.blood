@@ -1,0 +1,42 @@
+namespace discord.replay_tests
+
+test "replay delivers repeated dispatches and applies deletes in input order" {
+    let cache = discord.cache.Cache.new()
+    let frame = r#"{"op":0,"s":9,"t":"MESSAGE_CREATE","d":{"id":"7","channel_id":"2","content":"!ping"}}"#
+    for _ in 0..2 {
+        let step = discord.gateway.replay_dispatch(mut cache, frame)?
+        assert step.sequence == .Some(9)
+        assert step.event is .MessageCreate(m) && m.content == "!ping"
+        assert cache.message_count() == 1
+    }
+    let deleted = discord.gateway.replay_dispatch(mut cache, r#"{"op":0,"s":10,"t":"MESSAGE_DELETE","d":{"id":"7","channel_id":"2"}}"#)?
+    assert deleted.event is .MessageDelete(_)
+    assert cache.message_count() == 0
+}
+
+test "replay keeps unknown events and model mismatches observable" {
+    let cache = discord.cache.Cache.new()
+    let unknown = discord.gateway.replay_dispatch(mut cache, r#"{"op":0,"t":"FUTURE_EVENT","d":{}}"#)?
+    assert unknown.sequence is .None
+    assert unknown.event is .Unknown { .. }
+    let bad = discord.gateway.replay_dispatch(mut cache, r#"{"op":0,"t":"READY","d":{}}"#)?
+    assert bad.event is .DecodeFailed { .. }
+}
+
+test "replay rejects malformed envelopes and control frames without clearing the cache" {
+    let cache = discord.cache.Cache.new()
+    let _ = discord.gateway.replay_dispatch(mut cache, r#"{"op":0,"t":"MESSAGE_CREATE","d":{"id":"7","channel_id":"2"}}"#)?
+    let invalid: Vec<str> = ["{", r#"{"op":0}"#, r#"{"op":11}"#]
+    for frame in invalid {
+        let rejected: bool = try {
+            let _ = discord.gateway.replay_dispatch(mut cache, frame)?
+            false
+        } catch {
+            discord.gateway.GatewayError.Json { .. } => true,
+            discord.gateway.GatewayError.Protocol { .. } => true,
+            other => fail other,
+        }
+        assert rejected
+        assert cache.message("7") is .Some(_)
+    }
+}

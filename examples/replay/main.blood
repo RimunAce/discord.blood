@@ -1,0 +1,23 @@
+namespace replay
+
+pub fn main() -> u8 needs { std.sys.Stdio } fails { discord.gateway.GatewayError, std.sys.IoError } {
+    let create: str = r#"{"op":0,"s":41,"t":"MESSAGE_CREATE","d":{"id":"7","channel_id":"2","author":{"id":"3","username":"ada"},"content":"!ping"}}"#
+    let delete: str = r#"{"op":0,"s":42,"t":"MESSAGE_DELETE","d":{"id":"7","channel_id":"2"}}"#
+    let frames: Vec<str> = [create.clone(), create, delete]
+    let cache: discord.cache.Cache = discord.cache.Cache.new()
+    let replies: u64 = 0
+    let answered: Map<str, bool> = Map.new()
+    for frame in frames {
+        let step = discord.gateway.replay_dispatch(mut cache, frame)?
+        if step.event is .MessageCreate(m) {
+            if cache.message(m.id) is .None { return 1 }
+            if m.content == "!ping" && !m.author.bot && !answered.contains(m.id) {
+                answered.insert(m.id.clone(), true)
+                replies += 1
+                std.sys.Stdio.write_out("pong\n")?
+            }
+        }
+    }
+    std.sys.Stdio.write_out("3 dispatches, $replies reply, ${cache.message_count()} cached messages\n")?
+    if replies == 1 && cache.message_count() == 0 { 0 } else { 1 }
+}

@@ -1,0 +1,9 @@
+Package {
+    name: "replay"
+    version: "0.1.0"
+    entry: "replay.main"
+    caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio]
+    deps: [
+        Dep { name: "discord", caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+    ]
+}

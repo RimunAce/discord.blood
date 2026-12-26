@@ -1,0 +1,23 @@
+<section class="intro">
+  <div>
+    <h1>discord.blood</h1>
+    <p>Build Discord bots in <a href="https://blood-lang.org/">Blood</a>. <br>
+    Handle <a href="guide.html#events">typed events</a>, call the <a href="api.html">Discord API</a> <br>
+    and replay gateway dispatches offline.</p>
+    <nav aria-label="Documentation"><a class="primary" href="guide.html#installation">Install the library</a><a href="guide.html#your-first-bot">Write a bot</a></nav>
+  </div>
+  <pre class="mark" aria-hidden="true">{{mark}}</pre>
+</section>
+<section class="demo">
+  <h2>Would your bot reply twice?</h2>
+  <p>Send the same <code>!ping</code> event twice, then delete the message. The example tracks message IDs so it only replies once. No Discord token needed.</p>
+  <p>With <a href="https://github.com/anomalyco/blood/releases/tag/v0.0.23">Blood 0.0.23</a> installed:</p>
+  <pre><code>git clone https://github.com/RimunAce/discord.blood.git
+cd discord.blood
+blood pkg fetch
+blood run replay.main</code></pre>
+  <p>Expected output</p>
+  <pre><samp>pong
+3 dispatches, 1 reply, 0 cached messages</samp></pre>
+  <a href="guide.html#offline-gateway-replay">Replay your own events</a>
+</section>
