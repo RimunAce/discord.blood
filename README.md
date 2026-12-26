@@ -19,6 +19,14 @@ discord.blood provides REST and gateway clients, typed events and models, payloa
 
 > This package is pre-alpha. Blood's TLS and cryptography packages are unaudited, and the API bindings follow Discord's preview OpenAPI spec. Use it for experiments, not production bots yet.
 
+<p align="center">
+  <a href="https://raw.githubusercontent.com/RimunAce/discord.blood/main/promo/discord.blood.mp4">
+    <img src="promo/cover.png" width="640" alt="Watch the Blood echo bot turn !say hello into a Discord reply">
+    <br>
+    Watch the echo bot in action (36 seconds, MP4)
+  </a>
+</p>
+
 ## Would your bot reply twice?
 
 Replay the same `!ping` message twice, then delete it. The [example bot](examples/replay/main.blood) checks that it replies once and the message disappears from the cache. It uses the live gateway's JSON decoder and runs offline without a Discord token.
