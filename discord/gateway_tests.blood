@@ -19,7 +19,7 @@ test "gateway payload parses envelopes and ignores unknown keys" {
         false
     } catch {
         discord.gateway.GatewayError.Json { .. } => true,
-        _ => false,
+        err => fail err,
     }
     assert bad
 }

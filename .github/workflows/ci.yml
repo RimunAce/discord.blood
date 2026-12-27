@@ -16,13 +16,13 @@ jobs:
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
         with:
           python-version: '3.12'
-      - name: Install Blood 0.0.23
+      - name: Install Blood 0.0.24
         shell: pwsh
         run: |
           $archive = Join-Path $env:RUNNER_TEMP 'blood.zip'
           $tool = Join-Path $env:RUNNER_TEMP 'blood'
-          Invoke-WebRequest 'https://github.com/anomalyco/blood/releases/download/v0.0.23/blood-0.0.23-windows-x86_64.zip' -OutFile $archive
-          $expected = '5db3eb5c56217271f373b0000e5e6f8943a2eb22bf043af9d9da8aa95a2869dc'
+          Invoke-WebRequest 'https://github.com/anomalyco/blood/releases/download/v0.0.24/blood-0.0.24-windows-x86_64.zip' -OutFile $archive
+          $expected = '4ccd1918b849cb54553112a2b00e8241a4e9b2b5f195dd6adef20937a86e1ab2'
           if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne $expected) { throw 'Blood archive checksum mismatch' }
           New-Item -ItemType Directory -Path $tool | Out-Null
           tar.exe -xf $archive -C $tool
@@ -30,12 +30,16 @@ jobs:
           "$(Join-Path $tool 'bin')" | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
           "BLOOD_STD_STORE=$(Join-Path $tool 'share\blood\std-store')" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
       - name: Resolve package dependencies
-        run: blood pkg lock
+        run: blood pkg fetch
       - name: Check workspace
-        run: blood check
+        run: blood check --frozen
+      - name: Lint package
+        run: blood lint discord
       - name: Run offline tests
         run: blood test discord
       - name: Replay duplicate message and deletion offline
         run: blood run replay.main
       - name: Check generated routes
         run: python tools/gen_routes.py --check
+      - name: Check README and bot skill examples
+        run: python tools/check_docs.py

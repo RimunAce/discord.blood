@@ -69,6 +69,19 @@ test "cache bounds messages, evicts oldest and drops by channel" {
     assert cache.message_count() == 0 && cache.message("m3") is .None
 }
 
+test "a replayed message after deletion gets a fresh eviction position" {
+    let cache = discord.cache.Cache.new(discord.cache.CacheConfig { max_messages: 2u64 })
+    let first = dispatch("MESSAGE_CREATE", r#"{"id":"1","channel_id":"7"}"#)?
+    cache.apply(first)
+    cache.apply(dispatch("MESSAGE_CREATE", r#"{"id":"2","channel_id":"7"}"#)?)
+    cache.apply(dispatch("MESSAGE_DELETE", r#"{"id":"1","channel_id":"7"}"#)?)
+    cache.apply(first)
+    cache.apply(dispatch("MESSAGE_CREATE", r#"{"id":"3","channel_id":"7"}"#)?)
+    assert cache.message("1") is .Some(_)
+    assert cache.message("2") is .None
+    assert cache.message("3") is .Some(_)
+}
+
 test "cache ignores disabled message caching and unrelated events" {
     let cache: discord.cache.Cache = discord.cache.Cache.new(discord.cache.CacheConfig { max_messages: 0u64, max_users: 1u64 })
     cache.apply(dispatch("MESSAGE_CREATE", r#"{"id":"m1","channel_id":"c1","content":"one","author":{"id":"u1","username":"a"}}"#)?)

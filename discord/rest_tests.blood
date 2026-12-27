@@ -38,7 +38,7 @@ test "REST error maps Discord API JSON" {
                 assert error.message == "Unknown Channel"
                 "api"
             },
-            _ => "other",
+            err => fail err,
         }
         assert got == "api"
     }
@@ -53,7 +53,7 @@ test "REST retries 429 and reports botched retries" {
             false
         } catch {
             discord.rest.DiscordError.Api { status, retry_after_ms, .. } => status == 429 && retry_after_ms == .Some(0),
-            _ => false,
+            err => fail err,
         }
         assert was_limited
         assert http.ClientStubCtrl.request_count() == 3
@@ -80,7 +80,7 @@ test "multipart rejects header-injecting filenames" {
         false
     } catch {
         discord.rest.DiscordError.InvalidInput { .. } => true,
-        _ => false,
+        err => fail err,
     }
     assert rejected
 }
@@ -93,7 +93,7 @@ test "invalid path is refused before transport" {
             false
         } catch {
             discord.rest.DiscordError.InvalidInput { .. } => true,
-            _ => false,
+            err => fail err,
         }
         assert rejected
         assert http.ClientStubCtrl.request_count() == 0

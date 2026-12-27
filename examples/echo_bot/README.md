@@ -1,6 +1,6 @@
 # echo_bot
 
-This gateway bot replies in the same channel to messages that start with `!say `. It ignores messages from bots and suppresses mentions in its replies.
+This gateway bot replies in the same channel to messages that start with `!say `. It ignores bots and blank arguments, and suppresses mentions in its replies.
 
 Enable Message Content Intent for your bot in the Discord Developer Portal. From the workspace root, set your bot token and run the example:
 

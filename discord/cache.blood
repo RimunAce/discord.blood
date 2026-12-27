@@ -117,32 +117,29 @@ priv fn put_member(mut c: Cache, guild_id: str, member: discord.model.GuildMembe
     }
 }
 
-priv fn trim_messages(mut c: Cache) {
-    while c.messages.len() > c.config.max_messages && c.message_order.len() > 0u64 {
-        let oldest: str = c.message_order[0].clone()
-        let popped: Option<str> = try { .Some(c.message_order.remove(0)?) } catch { std.NotFound { .. } => .None }
-        if popped is .Some(_) { let _ = c.messages.remove(oldest) }
-    }
-    if c.message_order.len() > c.config.max_messages * 2u64 + 64u64 {
+priv fn reserve_message_slot(mut c: Cache) {
+    // Batch deletes leave stale IDs. Filter before insertion so a replay cannot revive an old slot.
+    if c.message_order.len() > c.messages.len() {
         let kept: Vec<str> = []
         for i in 0..c.message_order.len() {
-            let id: str = c.message_order[i].clone()
-            if c.messages.contains(id.clone()) { kept.push(id) }
+            if c.messages.contains(c.message_order[i]) { kept.push(c.message_order[i].clone()) }
         }
         c.message_order = kept
+    }
+    if c.messages.len() >= c.config.max_messages {
+        let oldest: Option<str> = try { .Some(c.message_order.remove(0)?) } catch { std.NotFound { .. } => .None }
+        if oldest is .Some(id) { let _ = c.messages.remove(id) }
     }
 }
 
 priv fn put_message(mut c: Cache, message: discord.model.Message) {
     if c.config.max_messages == 0u64 || message.id.len() == 0 { return }
-    if c.config.cache_message_authors { put_user(mut c, message.author.clone()) }
-    let is_new: bool = !c.messages.contains(message.id)
-    let id: str = message.id.clone()
-    c.messages.insert(id.clone(), message.clone())
-    if is_new {
-        c.message_order.push(id)
-        trim_messages(mut c)
+    if c.config.cache_message_authors { put_user(mut c, message.author) }
+    if !c.messages.contains(message.id) {
+        reserve_message_slot(mut c)
+        c.message_order.push(message.id.clone())
     }
+    c.messages.insert(message.id.clone(), message.clone())
 }
 
 priv fn drop_messages_in_channel(mut c: Cache, channel_id: str) {
@@ -253,8 +250,7 @@ pub fn Cache.apply(mut c: Cache, event: discord.gateway.GatewayEvent) {
                 c.guilds.insert(e.guild_id.clone(), updated)
             }
         },
-        .MessageCreate(m) => { put_message(mut c, m.clone()) },
-        .MessageUpdate(m) => { put_message(mut c, m.clone()) },
+        .MessageCreate(m) | .MessageUpdate(m) => { put_message(mut c, m) },
         .MessageDelete(e) => { let _ = c.messages.remove(e.id.clone()) },
         .MessageDeleteBulk(e) => {
             for id in e.ids { let _ = c.messages.remove(id.clone()) }

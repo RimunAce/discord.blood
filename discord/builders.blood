@@ -1002,10 +1002,10 @@ pub fn ModalBuilder.build(m: ModalBuilder) -> str {
 /// `description`/`is_spoiler`) are emitted so Discord maps `files[n]` and keeps descriptions.
 priv fn emit_message_fields(mut w: std.json.Writer, b: MessageBuilder, extra_flags: u64) {
     match b.content {
-        .Some(c) => { if c.len() > 0 { w.field_str("content", c) } },
+        .Some(c) => { w.field_str("content", c) },
         .None => (),
     }
-    if b.embeds.len() > 0 {
+    if b.emit_empty_embeds || b.embeds.len() > 0 {
         w.key("embeds")
         w.begin_array()
         for e in b.embeds {
@@ -1013,7 +1013,7 @@ priv fn emit_message_fields(mut w: std.json.Writer, b: MessageBuilder, extra_fla
         }
         w.end_array()
     }
-    if b.components.len() > 0 {
+    if b.emit_empty_components || b.components.len() > 0 {
         w.key("components")
         emit_component_list(mut w, b.components)
     }
@@ -1149,6 +1149,8 @@ pub struct MessageBuilder {
     priv content: Option<str> = .None
     priv embeds: Vec<discord.model.Embed> = []
     priv components: Vec<discord.model.Component> = []
+    priv emit_empty_embeds: bool = false
+    priv emit_empty_components: bool = false
     priv flags: u64 = 0
     priv tts: Option<bool> = .None
     priv allowed_mentions: Option<AllowedMentions> = .None
@@ -1162,9 +1164,29 @@ pub fn MessageBuilder.new() -> MessageBuilder {
     MessageBuilder {}
 }
 
-/// Sets the message content (1-2000 chars). An empty string clears it.
+/// Sets message content. An empty string omits the field; use `clear_content` for edits.
 pub fn MessageBuilder.content(move b: MessageBuilder, content: str) -> MessageBuilder {
     b.content = opt_str(content)
+    b
+}
+
+/// Send `"content":""` to remove text from an existing message.
+pub fn MessageBuilder.clear_content(move b: MessageBuilder) -> MessageBuilder {
+    b.content = .Some("")
+    b
+}
+
+/// Remove existing embeds on edit. Subsequent additions replace the old embeds.
+pub fn MessageBuilder.clear_embeds(move b: MessageBuilder) -> MessageBuilder {
+    b.embeds = []
+    b.emit_empty_embeds = true
+    b
+}
+
+/// Remove existing controls on edit, for example after a button is clicked.
+pub fn MessageBuilder.clear_components(move b: MessageBuilder) -> MessageBuilder {
+    b.components = []
+    b.emit_empty_components = true
     b
 }
 

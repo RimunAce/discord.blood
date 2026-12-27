@@ -770,7 +770,7 @@ test "gateway frame actions decode control and dispatch opcodes" {
         false
     } catch {
         GatewayError.Protocol { .. } => true,
-        _ => false,
+        err => fail err,
     }
     assert bad_op
 }

@@ -1,7 +1,7 @@
 /// Blood bindings and bot runtime for the Discord API (v10).
 Package {
     name: "discord"
-    version: "0.1.1"
+    version: "0.2.0"
     caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler]
     test_caps: [.Clock, .Fs, .Net, .Random, .Scheduler]
     deps: [

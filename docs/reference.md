@@ -20,7 +20,7 @@ This reference covers the `discord` Blood package, including its API and current
 
 ## Installation
 
-The package requires **Blood 0.0.23**. Inside this workspace:
+The package requires **Blood 0.0.24**. Inside this workspace:
 
 ```bash
 blood pkg fetch
@@ -28,7 +28,7 @@ blood check discord
 blood test discord
 ```
 
-When upgrading an existing checkout from Blood 0.0.22, use the updated `package.lock` and fetch its dependencies before checking the package.
+When upgrading from Blood 0.0.23, use this checkout's updated `package.lock`. If your bot has its own lockfile, run `blood pkg update` with the new compiler, review the dependency changes, then run `blood pkg fetch`.
 
 To use a local copy in another project, place the `discord/` package directory beside your bot package and add both as workspace members. For example, with directories named `discord/` and `my_bot/`, use this root `workspace.blood`:
 
@@ -157,7 +157,7 @@ let embed: discord.builder.EmbedBuilder = discord.builder.EmbedBuilder.new()
     .title("Deployed")
     .description("Blood bot is online")
     .color(0xD92121u64)
-    .field("Build", "0.1.1", true)
+    .field("Build", "0.2.0", true)
     .footer("discordblood")
 
 let message: discord.builder.MessageBuilder = discord.builder.MessageBuilder.new()
@@ -189,6 +189,7 @@ let _ = rest.bulk_set_application_commands(application_id, "[${command.build()}]
 
 - Methods include `.content`, `.embed`, `.embed_builder`, `.embeds`, `.component`, `.components`, `.tts`, `.flags`, `.ephemeral` (64), `.suppress_embeds` (4), `.silent` (4096), `.allowed_mentions`, `.reply(message_id, fail_if_not_exists = false)`, `.poll(poll)`, `.poll_duration_hours(hours)`, `.file(FileUpload)`, `.files(Vec<FileUpload>)` and `.uploads()`.
 - `.build()` omits unset JSON fields and adds `attachments` placeholders for queued uploads, with IDs `0..n-1`.
+- Edits leave omitted fields unchanged. Use `.clear_content()` to send an empty string, or `.clear_embeds()` and `.clear_components()` to send empty arrays. `.content("")` still omits the field. For example, `discord.builder.update_message_callback(discord.builder.MessageBuilder.new().clear_components())` removes the buttons after a click while preserving the text. Keep some visible content on the message.
 - `Poll` follows the response shape. `.poll(poll)` converts it to a create-request shape, with a duration of 24 hours unless `.poll_duration_hours(hours)` is set. It omits response-only fields (`expiry`, `results`, `answer_id`).
 - `.send(rest, channel_id) -> discord.model.Message` uses multipart when files are queued. `.send_followup(rest, application_id, interaction_token) -> discord.model.Message` posts a followup with `wait=true`.
 - `.send` and `.send_followup` need `http.Client`, `std.tasks.Tasks` and `std.sys.Random` (all in `discord.Host`).
@@ -282,7 +283,7 @@ The package exposes every REST operation in the checked-in OpenAPI snapshot and 
 - Path parameters are interpolated without percent-encoding. Discord IDs and hashes are safe; do not pass hostile strings as path parameters.
 - The snapshot is Discord's public preview spec from 2026-12-22, commit `860a27...`. Follow Discord's documentation when it disagrees with the spec. The spec types `answer_id` as `str`, and some names are spec-specific.
 - Bot tokens are ordinary strings owned by `ClientConfig` and `RestClient`; they are not zeroized. Do not log or serialize configs. Blood's TLS and crypto packages are unaudited, and `verify_signature` does not check timestamp freshness or prevent replay attacks.
-- Tests run offline. Public `GET /gateway`, gateway HELLO/IDENTIFY with a bogus token closing 4004, and `discord.Host` REST were checked manually with Blood 0.0.23; they are not part of the default test run.
+- Tests run offline. On Blood 0.0.24, a separate `discord.Host` probe returned HTTP 200 for public `GET /gateway` and gateway close 4004 after IDENTIFY with a bogus token.
 
 ## Repository layout
 
@@ -294,7 +295,8 @@ The package exposes every REST operation in the checked-in OpenAPI snapshot and 
 | `tools/gen_routes.py` | Deterministic route generator (`--check` supported) |
 | `examples/echo_bot/` | Gateway echo bot example |
 | `docs/assets/discord-blood-logo.png` | README logo, generated with Gemini Nano Banana 3 |
-| `AGENTS.md` | Contributor notes and Blood 0.0.23 pitfalls |
+| `AGENTS.md` | Contributor notes and Blood 0.0.24 pitfalls |
+| `.agents/skills/discord-blood/SKILL.md` | Portable bot development instructions |
 
 ## Development
 
@@ -305,7 +307,7 @@ python tools/gen_routes.py --check
 blood build echo_bot.main -o echo_bot.exe
 ```
 
-`blood lint discord` reports advice for generated wrappers with transposable string parameters and a few test-only warnings. Production files outside generated routes are warning-free. The offline suite has 100 passing tests on Blood 0.0.23.
+`blood lint discord` reports advice, including generated wrappers with adjacent string parameters. CI checks the offline suite and flags lint warnings.
 
 ## OpenAPI snapshot
 

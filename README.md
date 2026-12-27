@@ -8,7 +8,7 @@
 
 <p align="center">
   <img alt="Discord API v10" src="https://img.shields.io/badge/Discord%20API-v10-5865f2.svg">
-  <img alt="Blood 0.0.23" src="https://img.shields.io/badge/Blood-0.0.23-cf2222.svg">
+  <img alt="Blood 0.0.24" src="https://img.shields.io/badge/Blood-0.0.24-cf2222.svg">
   <a href="https://github.com/RimunAce/discord.blood/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/RimunAce/discord.blood/actions/workflows/ci.yml/badge.svg"></a>
   <img alt="Status: pre-alpha" src="https://img.shields.io/badge/status-pre--alpha-orange.svg">
 </p>
@@ -20,18 +20,14 @@ discord.blood provides REST and gateway clients, typed events and models, payloa
 > This package is pre-alpha. Blood's TLS and cryptography packages are unaudited, and the API bindings follow Discord's preview OpenAPI spec. Use it for experiments, not production bots yet.
 
 <p align="center">
-  <a href="https://raw.githubusercontent.com/RimunAce/discord.blood/main/promo/discord.blood.mp4">
-    <img src="promo/cover.png" width="640" alt="Watch the Blood echo bot turn !say hello into a Discord reply">
-    <br>
-    Watch the echo bot in action (36 seconds, MP4)
-  </a>
+  <img src="promo/discord.blood.gif" width="640" height="360" alt="The Blood echo bot receives !say hello, strips the command and replies hello in Discord.">
 </p>
 
 ## Would your bot reply twice?
 
 Replay the same `!ping` message twice, then delete it. The [example bot](examples/replay/main.blood) checks that it replies once and the message disappears from the cache. It uses the live gateway's JSON decoder and runs offline without a Discord token.
 
-From this checkout with Blood 0.0.23:
+From this checkout with Blood 0.0.24:
 
 ```bash
 blood pkg fetch
@@ -54,9 +50,10 @@ Replace the sample frames with your own [dispatch fixtures](docs/reference.md#of
 
 ## Installation
 
-This workspace requires Blood 0.0.23. To check the package and run its offline tests:
+This workspace requires [Blood 0.0.24](https://github.com/anomalyco/blood/releases/tag/v0.0.24). To check the package and run its offline tests:
 
 ```bash
+blood pkg fetch
 blood check discord
 blood test discord
 ```
@@ -99,6 +96,7 @@ pub fn main() needs { std.sys.Stdio, std.sys.Env } fails { std.sys.IoError, disc
                 .Event(.MessageCreate(message)) => {
                     if message.author.bot || !message.content.starts_with("!say ") { continue }
                     let text: str = message.content[5..].trim()
+                    if text.len() == 0 { continue }
                     let payload: str = discord.builder.MessageBuilder.new().content(text)
                         .allowed_mentions(discord.builder.AllowedMentions.none()).build()
                     let send_error: Option<discord.rest.DiscordError> = try {
@@ -148,12 +146,16 @@ The runnable copy lives in [`examples/echo_bot`](examples/echo_bot). Set `DISCOR
 blood run echo_bot.main
 ```
 
+## Build with an AI agent
+
+Copy [the discord-blood skill](.agents/skills/discord-blood/SKILL.md) to `.agents/skills/discord-blood/SKILL.md` in your bot project, or your agent's equivalent skills directory. Reload skills, then try: “Use discord-blood to add a `!ping` handler and test duplicate dispatches offline.” Copy the matching skill again when you upgrade the library.
+
 ## Documentation
 
 - [Bot guide](https://discord-blood.respire.my/guide.html) · [Search REST methods](https://discord-blood.respire.my/api.html)
 - [Reference](docs/reference.md): API usage, coverage and limitations.
 - [Echo bot](examples/echo_bot/README.md): setup and gateway behavior.
-- [Contributor notes](AGENTS.md): project layout and Blood 0.0.23 conventions.
+- [Contributor notes](AGENTS.md): project layout and Blood 0.0.24 conventions.
 - Source documentation lives in [`discord/`](discord/). You can also use `blood show <symbol>`.
 
 ## Development
@@ -167,7 +169,7 @@ blood build echo_bot.main -o echo_bot.exe
 
 ## Status
 
-Version 0.1.1 covers the checked-in [Discord OpenAPI snapshot](specs/README.md). Some bot features are outside its current scope:
+[Version 0.2.0](CHANGELOG.md) covers the checked-in [Discord OpenAPI snapshot](specs/README.md). Some bot features are outside its current scope:
 
 - Voice gateway and audio, a shard supervisor, a command router and an event callback framework.
 - A proactive rate-limit queue. Requests retry after a 429 instead.

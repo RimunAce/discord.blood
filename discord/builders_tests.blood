@@ -490,6 +490,23 @@ test "empty MessageBuilder builds {} and content clears with an empty string" {
     assert discord.builder.MessageBuilder.new().content("hello").content("").build() == "{}"
 }
 
+test "message edits distinguish clearing fields from leaving them alone" {
+    let edit = discord.builder.MessageBuilder.new()
+        .content("old").embed_builder(discord.builder.EmbedBuilder.new().title("old"))
+        .component(discord.builder.action_row([discord.builder.button("go", "Go")]))
+        .clear_content().clear_embeds().clear_components()
+    assert edit.build() == r#"{"content":"","embeds":[],"components":[]}"#
+    assert discord.builder.MessageBuilder.new().clear_content().content("new").build() == r#"{"content":"new"}"#
+    let replaced = discord.builder.MessageBuilder.new().clear_embeds()
+        .embed_builder(discord.builder.EmbedBuilder.new().title("new"))
+    assert replaced.build() == r#"{"embeds":[{"title":"new"}]}"#
+}
+
+test "interaction updates can retire buttons without changing message text" {
+    let edit = discord.builder.MessageBuilder.new().clear_components()
+    assert discord.builder.update_message_callback(edit) == r#"{"type":7,"data":{"components":[]}}"#
+}
+
 test "MessageBuilder flags combine and tts is explicit" {
     let eph_text: str = discord.builder.MessageBuilder.new().content("hi").ephemeral().build()
     let eph: std.json.Value = parse_json(eph_text)?

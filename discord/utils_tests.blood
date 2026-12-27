@@ -18,8 +18,10 @@ priv fn flip_hex_at(hex: str, at: u64) -> str {
         let c: u8 = hex.byte(i)
         if i == at {
             if c == '0' { out.push_byte('1') } else { out.push_byte('0') }
-        } else {
+        } else if c < 128u8 {
             out.push_byte(c)
+        } else {
+            assert false
         }
     }
     out
